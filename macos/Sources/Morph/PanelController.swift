@@ -14,9 +14,8 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
 
     override init() {
         let config = WKWebViewConfiguration()
-        // Optional integration hook: the web app may call
-        // `window.webkit.messageHandlers.morph.postMessage("hide")` to ask
-        // the panel to close itself (e.g. after submitting).
+        // Integration hook: the web app calls `window.webkit.messageHandlers.morph.postMessage(…)`
+        // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
         let contentController = WKUserContentController()
         config.userContentController = contentController
         webView = WKWebView(frame: NSRect(origin: .zero, size: Self.panelSize), configuration: config)
@@ -181,6 +180,9 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if let body = message.body as? String, body == "hide" || body == "close" {
             hide()
+        } else if let body = message.body as? [String: Any], body["type"] as? String == "notify" {
+            // {type: "notify", title, body}: a reminder or timer came due in the page.
+            Notifier.post(title: body["title"] as? String ?? "Morph", body: body["body"] as? String ?? "")
         }
     }
 }

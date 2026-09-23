@@ -18,6 +18,8 @@ terminal windows.
     (a stale build would otherwise keep serving old code).
 - Quitting stops every process it started, including their children.
 - In the panel, <kbd>Esc</kbd> on an empty input closes it.
+- Reminders and timers from Morph arrive as native macOS notifications (the page keeps running
+  while the panel is hidden). macOS asks for permission the first time.
 - Global hotkey **⌥Space** toggles a floating panel with a `WKWebView` loading
   `MORPH_URL` (default `http://localhost:3000`). If ⌥Space can't be
   registered (rare conflict), it falls back to **⌃⌥Space** — the menu shows

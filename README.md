@@ -78,7 +78,7 @@ Put these in `.env.local` (git-ignored).
 | --- | --- | --- |
 | Add to Calendar | Event, Reminder (with an alert), Trip, Countdown, Habit (repeats weekly) | Downloads an `.ics` file that Apple Calendar opens |
 | Add to Contacts | Contact | Downloads a `.vcf` file that Contacts opens |
-| Alert when due | Reminder (at its time, 09:00 if only a date), Timer (when it runs out) | Toast in the page, plus a system notification when the tab is in the background. Only while Morph is open; alerts that came due while it was closed show when you reopen it. |
+| Alert when due | Reminder (at its time, 09:00 if only a date), Timer (when it runs out) | Toast in the page, plus a system notification when the tab is in the background. In the menu bar app, a native macOS notification, even with the panel hidden. Only while Morph runs; alerts that came due while it was closed show when you reopen it. |
 | Copy | Every card | Checklist as Markdown, colour as hex, the result, the link … |
 | Obsidian | Every saved card, with `OBSIDIAN_VAULT` set | Expenses → `Morph/Finance/2026-09.md` (a table), contacts → `Morph/Contacts/<name>.md`, everything else → `Morph/Daily/2026-09-23.md` (reminders as Tasks-plugin checkboxes with a 📅 due date) |
 

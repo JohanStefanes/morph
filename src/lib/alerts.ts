@@ -41,9 +41,16 @@ export async function ensurePermission(): Promise<boolean> {
   return (await Notification.requestPermission()) === "granted";
 }
 
-/** A system notification when allowed and the tab is hidden, and always an in-page toast. */
+type NativeBridge = { webkit?: { messageHandlers?: { morph?: { postMessage: (m: unknown) => void } } } };
+
+/**
+ * A system notification when allowed and the tab is hidden, and always an in-page toast.
+ * Inside the macOS menu bar app (macos/) the page asks the app to post a native notification.
+ */
 export function sendAlert(title: string, body: string) {
-  if (notificationsSupported() && Notification.permission === "granted" && document.visibilityState !== "visible") {
+  const native = (window as unknown as NativeBridge).webkit?.messageHandlers?.morph;
+  if (native) native.postMessage({ type: "notify", title, body });
+  else if (notificationsSupported() && Notification.permission === "granted" && document.visibilityState !== "visible") {
     try {
       const n = new Notification(title, { body, tag: `morph-${title}-${body}` });
       n.onclick = () => {
