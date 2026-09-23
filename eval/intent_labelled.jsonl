@@ -1,0 +1,171 @@
+{"text": "coffee with Sara on thursday at 3", "labels": {"intent": "event"}}
+{"text": "standup moved to 9:30 tomorrow", "labels": {"intent": "event"}}
+{"text": "Znacht bei Mami am Sonntag", "labels": {"intent": "event"}}
+{"text": "team retro next monday 2pm on teams", "labels": {"intent": "event"}}
+{"text": "Treffen mit Jonas im Hiltl um 12", "labels": {"intent": "event"}}
+{"text": "call with the landlord friday morning", "labels": {"intent": "event"}}
+{"text": "Geburtstagsparty von Nina am Samstag", "labels": {"intent": "event"}}
+{"text": "Physio Termin nächsten Dienstag 17:30", "labels": {"intent": "event"}}
+{"text": "brunch at Tibits with the gang sunday", "labels": {"intent": "event"}}
+{"text": "remind me to water the plants tonight", "labels": {"intent": "reminder"}}
+{"text": "don't forget to renew the GA by friday", "labels": {"intent": "reminder"}}
+{"text": "erinnere mich an die Krankenkasse Rechnung am Montag", "labels": {"intent": "reminder"}}
+{"text": "remember to call grandma at 6", "labels": {"intent": "reminder"}}
+{"text": "vergiss nicht den Müll rauszustellen", "labels": {"intent": "reminder"}}
+{"text": "ping me tomorrow to send the invoice", "labels": {"intent": "reminder"}}
+{"text": "reminder: pick up the parcel at the post office", "labels": {"intent": "reminder"}}
+{"text": "denk dran, Velo zum Service bringen am Donnerstag", "labels": {"intent": "reminder"}}
+{"text": "nudge me at 4pm to stretch", "labels": {"intent": "reminder"}}
+{"text": "tomatoes, mozzarella, basil and olive oil", "labels": {"intent": "todo"}}
+{"text": "Einkaufsliste: Brot, Butter, Konfi", "labels": {"intent": "todo"}}
+{"text": "pack: passport, charger, sunscreen, book", "labels": {"intent": "todo"}}
+{"text": "Zahnpasta, Shampoo und Duschgel besorgen", "labels": {"intent": "todo"}}
+{"text": "todo: fix bike light, email Marc, book dentist", "labels": {"intent": "todo"}}
+{"text": "get batteries, tape and lightbulbs", "labels": {"intent": "todo"}}
+{"text": "Wäsche, Staubsaugen, Fenster putzen", "labels": {"intent": "todo"}}
+{"text": "need to buy oat milk, bananas and granola", "labels": {"intent": "todo"}}
+{"text": "Rüebli, Kartoffeln, Zwiebeln kaufen", "labels": {"intent": "todo"}}
+{"text": "set a timer for 12 minutes", "labels": {"intent": "timer"}}
+{"text": "45 Minuten lernen", "labels": {"intent": "timer"}}
+{"text": "pomodoro", "labels": {"intent": "timer"}}
+{"text": "eggs 7 min", "labels": {"intent": "timer"}}
+{"text": "Pause 15 Minuten", "labels": {"intent": "timer"}}
+{"text": "90 min deep work block", "labels": {"intent": "timer"}}
+{"text": "start a 3 minute tea timer", "labels": {"intent": "timer"}}
+{"text": "Stoppuhr starten", "labels": {"intent": "timer"}}
+{"text": "20 min nap", "labels": {"intent": "timer"}}
+{"text": "floss every night", "labels": {"intent": "habit"}}
+{"text": "jeden Morgen 10 Minuten meditieren", "labels": {"intent": "habit"}}
+{"text": "run twice a week", "labels": {"intent": "habit"}}
+{"text": "Vokabeln lernen täglich", "labels": {"intent": "habit"}}
+{"text": "journal every evening", "labels": {"intent": "habit"}}
+{"text": "yoga on tuesdays and thursdays", "labels": {"intent": "habit"}}
+{"text": "zweimal pro Woche schwimmen", "labels": {"intent": "habit"}}
+{"text": "drink 2 liters of water daily", "labels": {"intent": "habit"}}
+{"text": "jeden Sonntag Wochenplanung", "labels": {"intent": "habit"}}
+{"text": "#2f9e44", "labels": {"intent": "color"}}
+{"text": "a soft sage green", "labels": {"intent": "color"}}
+{"text": "rgb(255, 99, 71)", "labels": {"intent": "color"}}
+{"text": "dunkles Nachtblau", "labels": {"intent": "color"}}
+{"text": "the blue of a swimming pool", "labels": {"intent": "color"}}
+{"text": "coral pink", "labels": {"intent": "color"}}
+{"text": "#000", "labels": {"intent": "color"}}
+{"text": "warm terracotta", "labels": {"intent": "color"}}
+{"text": "pastel lavender", "labels": {"intent": "color"}}
+{"text": "split 86.40 between 3", "labels": {"intent": "split"}}
+{"text": "dinner was 240, divide by 4", "labels": {"intent": "split"}}
+{"text": "Rechnung 150 Franken durch 5", "labels": {"intent": "split"}}
+{"text": "share 60 CHF among us three", "labels": {"intent": "split"}}
+{"text": "split the 1200 rent between me and Lukas", "labels": {"intent": "split"}}
+{"text": "Taxi 48 Franken teilen zu zweit", "labels": {"intent": "split"}}
+{"text": "divide 330 by six people", "labels": {"intent": "split"}}
+{"text": "Ferienhaus 2400 unter 6 Personen aufteilen", "labels": {"intent": "split"}}
+{"text": "split 75 four ways", "labels": {"intent": "split"}}
+{"text": "spent 12.80 on lunch", "labels": {"intent": "expense"}}
+{"text": "paid 89 for new running shoes", "labels": {"intent": "expense"}}
+{"text": "Migros 64.50", "labels": {"intent": "expense"}}
+{"text": "SBB Billett 28 Franken bezahlt", "labels": {"intent": "expense"}}
+{"text": "Netflix 18.90", "labels": {"intent": "expense"}}
+{"text": "Kino 22 CHF ausgegeben", "labels": {"intent": "expense"}}
+{"text": "bought a book for 32", "labels": {"intent": "expense"}}
+{"text": "Apotheke 17.40 bezahlt", "labels": {"intent": "expense"}}
+{"text": "coffee 5.20", "labels": {"intent": "expense"}}
+{"text": "10 km in miles", "labels": {"intent": "convert"}}
+{"text": "180 cm in feet", "labels": {"intent": "convert"}}
+{"text": "3 cups to ml", "labels": {"intent": "convert"}}
+{"text": "100 Fahrenheit in Celsius", "labels": {"intent": "convert"}}
+{"text": "2 Pfund in Gramm", "labels": {"intent": "convert"}}
+{"text": "60 mph in km/h", "labels": {"intent": "convert"}}
+{"text": "1.5 liter in ounces", "labels": {"intent": "convert"}}
+{"text": "25 Grad Celsius in Fahrenheit", "labels": {"intent": "convert"}}
+{"text": "6 feet in meters", "labels": {"intent": "convert"}}
+{"text": "15% of 280", "labels": {"intent": "calc"}}
+{"text": "1250 * 12", "labels": {"intent": "calc"}}
+{"text": "what is 17 * 23", "labels": {"intent": "calc"}}
+{"text": "(45 + 38) / 2", "labels": {"intent": "calc"}}
+{"text": "20% von 89", "labels": {"intent": "calc"}}
+{"text": "1024 / 16", "labels": {"intent": "calc"}}
+{"text": "berechne 7.7% von 1200", "labels": {"intent": "calc"}}
+{"text": "3^8", "labels": {"intent": "calc"}}
+{"text": "250 - 18.5 + 42", "labels": {"intent": "calc"}}
+{"text": "flight to Barcelona on 12 october", "labels": {"intent": "travel"}}
+{"text": "Zug nach Lugano am Freitag", "labels": {"intent": "travel"}}
+{"text": "road trip to the dolomites next weekend", "labels": {"intent": "travel"}}
+{"text": "Reise nach Berlin vom 3. bis 6. November", "labels": {"intent": "travel"}}
+{"text": "business trip to London next week", "labels": {"intent": "travel"}}
+{"text": "Ferien in Griechenland im August", "labels": {"intent": "travel"}}
+{"text": "bus to Milan saturday morning", "labels": {"intent": "travel"}}
+{"text": "weekend in Paris", "labels": {"intent": "travel"}}
+{"text": "fliegen nach Lissabon nächsten Monat", "labels": {"intent": "travel"}}
+{"text": "thai or italian tonight?", "labels": {"intent": "poll"}}
+{"text": "Kino oder Bowling am Samstag?", "labels": {"intent": "poll"}}
+{"text": "beach or mountains for the long weekend?", "labels": {"intent": "poll"}}
+{"text": "which movie: dune, barbie or oppenheimer?", "labels": {"intent": "poll"}}
+{"text": "Pizza, Sushi oder Burger?", "labels": {"intent": "poll"}}
+{"text": "hike or brunch on sunday?", "labels": {"intent": "poll"}}
+{"text": "Zürich oder Bern fürs Treffen?", "labels": {"intent": "poll"}}
+{"text": "should we meet at 7 or 8?", "labels": {"intent": "poll"}}
+{"text": "tacos vs ramen for lunch?", "labels": {"intent": "poll"}}
+{"text": "Anna Keller 078 555 12 34", "labels": {"intent": "contact"}}
+{"text": "marco.rossi@gmail.com", "labels": {"intent": "contact"}}
+{"text": "Jürg Meier +41 79 888 77 66 juerg@meier.ch", "labels": {"intent": "contact"}}
+{"text": "new number for Timo: 076 321 54 76", "labels": {"intent": "contact"}}
+{"text": "Dr. Huber praxis@huber.ch", "labels": {"intent": "contact"}}
+{"text": "save Lea 079 444 33 22", "labels": {"intent": "contact"}}
+{"text": "Kontakt: Sven Brunner 077 123 98 76", "labels": {"intent": "contact"}}
+{"text": "plumber Beat 044 222 33 44", "labels": {"intent": "contact"}}
+{"text": "sophie.m@outlook.com Sophie Müller", "labels": {"intent": "contact"}}
+{"text": "https://github.com/anishfn/shapeshift", "labels": {"intent": "link"}}
+{"text": "www.srf.ch/news read later", "labels": {"intent": "link"}}
+{"text": "check out linear.app", "labels": {"intent": "link"}}
+{"text": "https://youtu.be/dQw4w9WgXcQ watch tonight", "labels": {"intent": "link"}}
+{"text": "nzz.ch article about housing", "labels": {"intent": "link"}}
+{"text": "https://arxiv.org/abs/2401.00001", "labels": {"intent": "link"}}
+{"text": "bookmark figma.com/community", "labels": {"intent": "link"}}
+{"text": "https://www.digitec.ch/de/s1/product/123 price watch", "labels": {"intent": "link"}}
+{"text": "read later: paulgraham.com/greatwork.html", "labels": {"intent": "link"}}
+{"text": "days until my birthday on march 3", "labels": {"intent": "countdown"}}
+{"text": "how long until summer holidays july 10", "labels": {"intent": "countdown"}}
+{"text": "Wie viele Tage bis Silvester?", "labels": {"intent": "countdown"}}
+{"text": "countdown to the wedding on 14 june", "labels": {"intent": "countdown"}}
+{"text": "days till new year", "labels": {"intent": "countdown"}}
+{"text": "Tage bis zum 1. August", "labels": {"intent": "countdown"}}
+{"text": "how many days until halloween", "labels": {"intent": "countdown"}}
+{"text": "wie lange noch bis Weihnachten", "labels": {"intent": "countdown"}}
+{"text": "sleeps until vacation on 2 december", "labels": {"intent": "countdown"}}
+{"text": "what time is it in new york", "labels": {"intent": "timezone"}}
+{"text": "9am zurich in tokyo", "labels": {"intent": "timezone"}}
+{"text": "3pm cet in pst", "labels": {"intent": "timezone"}}
+{"text": "wie spät ist es in Sydney", "labels": {"intent": "timezone"}}
+{"text": "noon london to singapore", "labels": {"intent": "timezone"}}
+{"text": "10:30 in chicago time", "labels": {"intent": "timezone"}}
+{"text": "Uhrzeit in Los Angeles", "labels": {"intent": "timezone"}}
+{"text": "5pm berlin to dubai", "labels": {"intent": "timezone"}}
+{"text": "what time is it in seoul", "labels": {"intent": "timezone"}}
+{"text": "flip a coin", "labels": {"intent": "random"}}
+{"text": "roll a d20", "labels": {"intent": "random"}}
+{"text": "pick a number between 1 and 50", "labels": {"intent": "random"}}
+{"text": "Münze werfen", "labels": {"intent": "random"}}
+{"text": "choose one: pasta, curry or salad", "labels": {"intent": "random"}}
+{"text": "würfle zwei Würfel", "labels": {"intent": "random"}}
+{"text": "random number 1-6", "labels": {"intent": "random"}}
+{"text": "zufällig: Anna, Ben oder Carla", "labels": {"intent": "random"}}
+{"text": "roll 3d6", "labels": {"intent": "random"}}
+{"text": "run 500 km this year, 120 done", "labels": {"intent": "goal"}}
+{"text": "save 10000 CHF, 3500 saved so far", "labels": {"intent": "goal"}}
+{"text": "30 von 50 Seiten gelesen", "labels": {"intent": "goal"}}
+{"text": "learn 1000 words, at 340", "labels": {"intent": "goal"}}
+{"text": "Ziel: 12 Bücher, 5 geschafft", "labels": {"intent": "goal"}}
+{"text": "read 24 books this year", "labels": {"intent": "goal"}}
+{"text": "100 pushups a day goal, 40 so far", "labels": {"intent": "goal"}}
+{"text": "5 of 8 modules finished", "labels": {"intent": "goal"}}
+{"text": "marathon training 200 km, 85 km so far", "labels": {"intent": "goal"}}
+{"text": "the light in the kitchen at 7am is beautiful", "labels": {"intent": "note"}}
+{"text": "ich glaube wir sollten das Onboarding vereinfachen", "labels": {"intent": "note"}}
+{"text": "idea: a map of all the good benches in Zurich", "labels": {"intent": "note"}}
+{"text": "feeling tired but proud of the week", "labels": {"intent": "note"}}
+{"text": "Mir ist aufgefallen, dass ich abends besser schreibe", "labels": {"intent": "note"}}
+{"text": "the new café on Langstrasse has great croissants", "labels": {"intent": "note"}}
+{"text": "maybe the problem is the deadline, not the scope", "labels": {"intent": "note"}}
+{"text": "Gedanke: weniger Meetings, mehr Fokuszeit", "labels": {"intent": "note"}}
+{"text": "what if the app had no settings at all", "labels": {"intent": "note"}}

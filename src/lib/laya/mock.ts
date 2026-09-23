@@ -53,9 +53,12 @@ const DE = {
   shopping: W("kaufen|einkaufen|besorgen|posten|einkaufsliste"),
   timerUnit: /\d+\s*(minuten|min|stunden?|std|sekunden?|sek)(?![\p{L}])/u,
   timerWord: W("timer|stoppuhr|fokus|konzentration|pause|lernen"),
-  habit: W("jeden (tag|morgen|abend|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|täglich|jede woche|wöchentlich|\\d\\s*(x|mal) (pro|die|in der) woche|gewohnheit|routine"),
+  timerStart: W("stoppuhr|timer (starten|stellen)|starte (einen )?timer"),
+  habit: W(
+    "jeden (tag|morgen|abend|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|täglich|jede woche|wöchentlich|(\\d\\s*(x|mal)|einmal|zweimal|dreimal|viermal|fünfmal) (pro|die|in der) woche|montags|dienstags|mittwochs|donnerstags|freitags|samstags|sonntags|gewohnheit|routine",
+  ),
   split: W("teilen|aufteilen|teile|geteilt"),
-  splitBy: W("(durch|unter|zwischen|auf) (\\d+|zwei|drei|vier|fünf|sechs)"),
+  splitBy: W("(durch|unter|zwischen) (\\d+|zwei|drei|vier|fünf|sechs)|(auf|für) (\\d+|zwei|drei|vier|fünf|sechs) (personen|leute)|zu (zweit|dritt|viert|fünft)"),
   expense: W("ausgegeben|bezahlt|gezahlt|gekauft|kostet|kosten|ausgabe"),
   calc: /\d\s*%\s*von(?![\p{L}])|(?<![\p{L}])(was ist|rechne|berechne)(?![\p{L}]).*\d/u,
   travel: W("flug|fliegen|reise|urlaub|ferien|zug nach|bus nach|roadtrip|ausflug|wochenende in"),
@@ -66,6 +69,10 @@ const DE = {
   time: W("wie spät|uhrzeit|zeit in"),
   random: W("würfel\\p{L}*|würfle|münze|kopf oder zahl|zufallszahl|zufällig|wähle (eins|einen|eine)"),
   goalOf: /\d[\d',]*\s*von\s*\d/u,
+  color: W(
+    "(nacht|himmel|dunkel|hell|königs|marine|tannen|oliv|wein|feuer|pastell|zart|tief|neon|stahl|eis|smaragd|mint|rosé)?(blau|rot|grün|gelb|orange|violett|lila|rosa|schwarz|weiss|weiß|grau|braun|türkis|beige|bordeaux|petrol|anthrazit)(e|es|er|en|em)?",
+  ),
+  merchant: W("migros|coop|denner|lidl|aldi|volg|manor|netflix|spotify|sbb|uber|galaxus|digitec|zalando|ikea|apotheke|kino|starbucks|mcdonald'?s"),
   goalDone: W("geschafft|erledigt|bisher|gespart|gelesen|gelaufen"),
   goalWord: W("ziel"),
   note: W("ich glaube|ich denke|ich fühle|gefühl|idee|gedanke|vielleicht|mir ist aufgefallen"),
@@ -80,7 +87,9 @@ function intentScores(raw: string): Scores {
   const add = (k: IntentKey, v: number) => (s[k] = (s[k] ?? 0) + v);
   const num = /\d/.test(t);
 
-  if (has(/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|dev|io|app|org|net|co|ai|in|so)\b/, t)) add("link", 6);
+  // An email address is a contact, not a link: look for domains with emails taken out.
+  const noEmail = t.replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, " ");
+  if (has(/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|dev|io|app|org|net|co|ai|in|so|ch|de|at|eu|uk|fr|it|me|tv|xyz|news)\b/, noEmail)) add("link", 6);
   if (has(/#[0-9a-f]{3}\b|#[0-9a-f]{6}\b|rgba?\(/, t)) add("color", 7);
   if (has(/#[0-9a-f]{1,5}$/, t)) add("color", 3);
   if (has(COLOR_WORDS, t)) add("color", 2.5);
@@ -90,23 +99,28 @@ function intentScores(raw: string): Scores {
   if (has(/\b(colou?r|shade|hue|palette|tone of)\b/, t)) add("color", 2);
   if (has(/[\w.+-]+@[\w-]+\.\w+/, t)) add("contact", 5);
   if (has(/(?:\+41|0041|\b0)\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}\b|(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{3,5}/, t)) add("contact", 4);
-  if (has(/\b(remind|reminder|don'?t forget|remember to)\b/, t)) add("reminder", 6);
+  if (has(/\b(remind|reminder|don'?t forget|remember to|ping me|nudge me|alert me|don'?t let me forget)\b/, t)) add("reminder", 6);
   if (has(/\b(split|divide|share)\b/, t)) add("split", num ? 5 : 3);
   if (has(/\b(between|among)\s+(\d+|two|three|four|five|six)\b/, t) && num) add("split", 2);
   if (has(/\b(spent|paid|bought|cost|expense)\b/, t)) add("expense", num ? 5 : 3);
   if (has(/^(chf|fr\.|\$|€|£)\s?\d|\d\s?(chf|fr\.|franken|stutz)\b/, t)) add("expense", 2);
-  if (has(CONVERT_FULL, t)) add("convert", 7);
+  // "25 grad celsius in fahrenheit" / "25 degrees celsius": drop the filler before the unit.
+  const tUnits = t.replace(/\b(grad|degrees?)\s+(?=(celsius|fahrenheit|kelvin|c|f)\b)/g, "");
+  if (has(CONVERT_FULL, tUnits)) add("convert", 7);
   else if (has(CONVERT_PART, t) && !has(/\b(min|mins|minutes?|hours?|hrs?|sec|secs?)\b/, t) && words.length <= 3) add("convert", 2);
   if (has(/\bconvert\b/, t)) add("convert", 3);
   if (has(/^[\d\s+\-*/x×÷^().,%]+$/, t) && has(/\d\s*[+\-*/x×÷^%]\s*[\d(]/, t)) add("calc", 7);
   if (has(/\d\s*%\s*(of|off)\b/, t)) add("calc", 6);
-  if (has(/\b(what'?s|calculate|compute)\b.*\d/, t)) add("calc", 3);
+  if (has(/\b(what'?s|what is|calculate|compute)\b.*\d\s*[+\-*/x×÷^%]\s*\d/, t)) add("calc", 6);
+  else if (has(/\b(calculate|compute)\b.*\d/, t)) add("calc", 4);
+  if (has(/\d\s*(mal|times|plus|minus|geteilt durch|divided by)\s*\d/, t)) add("calc", 7);
   if (has(/\b(timer|countdown|stopwatch|pomodoro)\b/, t)) add("timer", 6);
   if (has(/\b\d+\s*(h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)\b/, t)) add("timer", 3);
   if (has(/\b(focus|break|rest|nap|deep work)\b/, t) && has(/\d/, t)) add("timer", 2.5);
-  if (has(/\b(every\s*day|daily|every (morning|night|evening)|each (day|morning)|\d\s*x\s*a\s*week|times a week|habit|weekly|every (mon|tue|wed|thu|fri|sat|sun))/, t)) add("habit", 5);
+  if (has(/\b(every\s*day|daily|every (morning|night|evening)|each (day|morning)|\d\s*x\s*a\s*week|times a week|(once|twice|thrice) a week|habit|weekly|every (mon|tue|wed|thu|fri|sat|sun)|(mon|tues|wednes|thurs|fri|satur|sun)days\b)/, t)) add("habit", 5);
   if (has(/\b(flight|fly|flying|trip|travel|vacation|holiday|train to|bus to|road ?trip|visit|getaway)\b/, t)) add("travel", 5);
   if (has(/\bto [a-z]+/, t) && has(/\b(next weekend|this weekend|flight|trip)\b/, t)) add("travel", 1);
+  if (has(/\b(weekend|week|holiday|vacation|days|nights) in [a-z]{3,}/, t)) add("travel", 5);
   if (has(/\b(or|vs)\b/, t) && t.endsWith("?")) add("poll", 5.5);
   else if (has(/\b\w+ or \w+/, t)) add("poll", 2);
   if (has(/\b(poll|vote)\b/, t)) add("poll", 3);
@@ -117,7 +131,7 @@ function intentScores(raw: string): Scores {
   if (zoneHits >= 2 && (has(CLOCK, t) || has(/\b(in|to)\b/, t))) add("timezone", 7);
   else if (zoneHits === 1 && (has(CLOCK, t) || has(/\btime\b/, t))) add("timezone", 5.5);
   // Random: dice, coins, "random number", "pick one"
-  if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\b(roll|throw|a|one) die\b|\brandom\b|\b(pick|choose) (one|a random|for me)\b/, t)) add("random", 6.5);
+  if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\b(roll|throw|a|one) die\b|\brandom\b|\b(pick|choose) (one|a random|for me|a number)\b|\bheads or tails\b/, t) && !has(/\brandom (thought|idea|note|question)\b/, t)) add("random", 6.5);
   // Goal: "4 of 12 books", "save 50000, saved 12000", "goal"
   if (has(/\b\d[\d,]*\s*(of|\/|out of)\s*\d[\d,]*\b/, t) && has(/[a-z]{3,}/, t)) add("goal", 4.5);
   if (has(/\b(goal|target)\b/, t)) add("goal", 3);
@@ -125,11 +139,12 @@ function intentScores(raw: string): Scores {
   // German. Scores mirror the English rules above so the two languages behave alike.
   if (has(DE.reminder, t)) add("reminder", 6);
   if (has(DE.split, t)) add("split", num ? 5 : 3);
-  if (has(DE.splitBy, t) && num) add("split", 2);
+  if (has(DE.splitBy, t) && num) add("split", has(DE.split, t) ? 2 : 4.5);
   if (has(DE.expense, t)) add("expense", num ? 5 : 3);
   if (has(DE.calc, t)) add("calc", 6);
   if (has(DE.timerUnit, t)) add("timer", 3);
   if (has(DE.timerWord, t) && num) add("timer", 2.5);
+  if (has(DE.timerStart, t)) add("timer", 6);
   if (has(DE.habit, t)) add("habit", 5);
   if (has(DE.travel, t)) add("travel", 5);
   if (has(DE.poll, t) && t.endsWith("?")) add("poll", 5.5);
@@ -141,7 +156,11 @@ function intentScores(raw: string): Scores {
   if (has(DE.goalOf, t) && has(/\p{L}{3,}/u, t)) add("goal", 4.5);
   if (has(DE.goalWord, t)) add("goal", 3);
   if (has(DE.goalDone, t) && num) add("goal", (t.match(/\d+/g)?.length ?? 0) >= 2 ? 5 : 2.5);
-  if (has(DE.note, t)) add("note", 2);
+  if (has(DE.note, t) || has(/\brandom (thought|idea|note)\b/, t)) add("note", 2);
+  if (has(DE.color, t)) add("color", words.length <= 3 ? 4 : 2.5);
+  // "Migros 64.50", "coffee 5.20": a short label with a price is an expense.
+  if (has(/\d+[.,]\d{2}(?!\d)/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t)) add("expense", 4);
+  if (has(DE.merchant, t) && num) add("expense", 3);
 
   const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
   if (listSeps >= 2) add("todo", 4);
@@ -161,6 +180,11 @@ function intentScores(raw: string): Scores {
   else add("none", 0.5);
 
   // Mutual exclusions mirror the criteria wording.
+  // These two run first: later rules cap event and calc when timezone or goal look strong.
+  // One city plus a meeting ("drinks with the Basel crew 7pm") is an event, not a time zone question.
+  if (gather && zoneHits === 1) s.timezone = Math.min(s.timezone ?? 0, 2);
+  // An explicit calculation ("what is 144 / 12") isn't a goal's "4/12".
+  if ((s.calc ?? 0) >= 6) s.goal = Math.min(s.goal ?? 0, 2);
   if ((s.split ?? 0) >= 5) s.calc = Math.min(s.calc ?? 0, 1);
   if ((s.convert ?? 0) >= 7) s.calc = Math.min(s.calc ?? 0, 1);
   if ((s.reminder ?? 0) >= 6) {
@@ -188,6 +212,8 @@ function intentScores(raw: string): Scores {
     s.convert = Math.min(s.convert ?? 0, 1);
   }
   if ((s.goal ?? 0) >= 4.5) s.calc = Math.min(s.calc ?? 0, 1);
+  if ((s.goal ?? 0) >= 5) s.travel = Math.min(s.travel ?? 0, 2);
+
   return s;
 }
 

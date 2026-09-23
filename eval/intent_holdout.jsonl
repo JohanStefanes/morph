@@ -1,0 +1,57 @@
+{"text": "drinks with the Basel crew thursday 7pm", "labels": {"intent": "event"}}
+{"text": "Elterngespräch am Mittwoch um 16 Uhr", "labels": {"intent": "event"}}
+{"text": "quick sync with Mia over zoom tomorrow", "labels": {"intent": "event"}}
+{"text": "remind me to cancel the trial on the 30th", "labels": {"intent": "reminder"}}
+{"text": "Erinnerung: Pass verlängern", "labels": {"intent": "reminder"}}
+{"text": "don't let me forget the keys tomorrow morning", "labels": {"intent": "reminder"}}
+{"text": "charger, adapter, headphones, snacks", "labels": {"intent": "todo"}}
+{"text": "Putzmittel, Abfallsäcke und Schwämme", "labels": {"intent": "todo"}}
+{"text": "to do: call insurance, pay parking ticket, return library book", "labels": {"intent": "todo"}}
+{"text": "timer 30 seconds", "labels": {"intent": "timer"}}
+{"text": "laundry 55 min", "labels": {"intent": "timer"}}
+{"text": "Fokus 50 Minuten", "labels": {"intent": "timer"}}
+{"text": "stretch every morning", "labels": {"intent": "habit"}}
+{"text": "piano on mondays and wednesdays", "labels": {"intent": "habit"}}
+{"text": "jeden Abend lesen", "labels": {"intent": "habit"}}
+{"text": "#ffd43b", "labels": {"intent": "color"}}
+{"text": "mintgrün", "labels": {"intent": "color"}}
+{"text": "the orange of a Swiss Post van", "labels": {"intent": "color"}}
+{"text": "split 96 for 4 people", "labels": {"intent": "split"}}
+{"text": "Pizza 64 Franken zu viert teilen", "labels": {"intent": "split"}}
+{"text": "divide 180 between 2", "labels": {"intent": "split"}}
+{"text": "Coop 38.70", "labels": {"intent": "expense"}}
+{"text": "paid 120 for the electricity bill", "labels": {"intent": "expense"}}
+{"text": "Tanken 85 Franken", "labels": {"intent": "expense"}}
+{"text": "12 inches in cm", "labels": {"intent": "convert"}}
+{"text": "500 g in pounds", "labels": {"intent": "convert"}}
+{"text": "30 Grad Celsius in Fahrenheit", "labels": {"intent": "convert"}}
+{"text": "8.1% of 1450", "labels": {"intent": "calc"}}
+{"text": "what is 144 / 12", "labels": {"intent": "calc"}}
+{"text": "12 mal 15", "labels": {"intent": "calc"}}
+{"text": "flight to Porto 14-18 november", "labels": {"intent": "travel"}}
+{"text": "Zug nach Chur am Wochenende", "labels": {"intent": "travel"}}
+{"text": "holiday in Sardinia in july", "labels": {"intent": "travel"}}
+{"text": "bike or train to work?", "labels": {"intent": "poll"}}
+{"text": "Fondue oder Raclette?", "labels": {"intent": "poll"}}
+{"text": "which day works: tue, wed or thu?", "labels": {"intent": "poll"}}
+{"text": "Nora Frei 079 321 00 11", "labels": {"intent": "contact"}}
+{"text": "lukas.b@proton.me", "labels": {"intent": "contact"}}
+{"text": "Kontakt Remo +41 76 555 44 33", "labels": {"intent": "contact"}}
+{"text": "https://tagesanzeiger.ch/ read this", "labels": {"intent": "link"}}
+{"text": "youtube.com/watch?v=abc123", "labels": {"intent": "link"}}
+{"text": "check later: https://news.ycombinator.com", "labels": {"intent": "link"}}
+{"text": "days until Easter on april 5", "labels": {"intent": "countdown"}}
+{"text": "Wie viele Tage bis zu meinem Geburtstag am 3. März", "labels": {"intent": "countdown"}}
+{"text": "countdown to moving day 1 november", "labels": {"intent": "countdown"}}
+{"text": "what time is it in dubai", "labels": {"intent": "timezone"}}
+{"text": "8am zurich in new york", "labels": {"intent": "timezone"}}
+{"text": "Wie spät ist es in London", "labels": {"intent": "timezone"}}
+{"text": "heads or tails", "labels": {"intent": "random"}}
+{"text": "würfle einen Würfel", "labels": {"intent": "random"}}
+{"text": "pick one of: gym, run or rest", "labels": {"intent": "random"}}
+{"text": "save 5000 for travel, 1200 so far", "labels": {"intent": "goal"}}
+{"text": "20 von 30 Trainings geschafft", "labels": {"intent": "goal"}}
+{"text": "write 50 blog posts, 12 done", "labels": {"intent": "goal"}}
+{"text": "the quiet after snowfall is my favourite sound", "labels": {"intent": "note"}}
+{"text": "vielleicht sollten wir das Projekt kleiner denken", "labels": {"intent": "note"}}
+{"text": "random thought: bread tastes better on sundays", "labels": {"intent": "note"}}
