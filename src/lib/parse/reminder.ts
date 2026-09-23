@@ -5,9 +5,12 @@ export type ReminderData = { task: string; when: Date | null; hasTime: boolean }
 export function parseReminder(text: string, ref?: Date): ReminderData {
   let rest = ` ${collapse(text)} `;
   rest = rest.replace(/\s(?:please\s+)?(?:remind me(?:\s+to)?|reminder:?|don'?t forget(?:\s+to)?|remember to)\s/i, " ");
-  rest = rest.replace(/\s(?:urgent(?:ly)?|asap|important|!+)(?=\s|$)/gi, " ");
+  rest = rest.replace(/\s(?:bitte\s+)?(?:erinnere?\s+mich(?:\s+daran)?(?:\s+an)?|nicht vergessen:?|vergiss nicht(?:\s+zu)?|denk (?:daran|dran)(?:\s+zu)?|erinnerung:?)(?=\s)/iu, " ");
+  rest = rest.replace(/\s(?:urgent(?:ly)?|asap|important|dringend|wichtig|sofort|!+)(?=\s|$)/giu, " ");
   const date = findDate(rest, ref);
   if (date) rest = removeRange(rest, date.index, date.text.length);
+  // German infinitive: "die Miete zu zahlen" → "die Miete zahlen"
+  rest = rest.replace(/\s+zu\s+(\p{L}+)\s*$/u, " $1");
   return { task: capitalize(tidy(rest)), when: date?.start ?? null, hasTime: date?.hasTime ?? false };
 }
 

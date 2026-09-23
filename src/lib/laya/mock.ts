@@ -26,8 +26,8 @@ const has = (re: RegExp, t: string) => re.test(t);
 
 const DATE_WORDS = /\b(today|tonight|tomorrow|tmrw|mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?|next week|this week|noon|midnight|morning|evening|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/;
 const GATHER = /\b(dinner|lunch|breakfast|brunch|coffee|meeting|meet|call|sync|standup|party|drinks|date|catch ?up|interview|appointment|hangout|1:1|session with|with [a-z]+)\b/;
-const UNIT = "(km|kms|kilomet(er|re)s?|mi|miles?|m|met(er|re)s?|cm|mm|ft|feet|foot|in|inch(es)?|yd|yards?|kg|kgs|kilos?|g|grams?|lbs?|pounds?|oz|ounces?|l|lit(er|re)s?|ml|gal(lons?)?|cups?|°?c|°?f|celsius|fahrenheit|kelvin|mph|kph|km/h)";
-const CONVERT_FULL = new RegExp(`\\d\\s*${UNIT}\\s+(to|in|into|as)\\s+${UNIT}\\b`);
+const UNIT = "(meilen|fuss|fuß|zoll|tassen?|pfund|gramm|grad|zentimeter|km|kms|kilomet(er|re)s?|mi|miles?|m|met(er|re)s?|cm|mm|ft|feet|foot|in|inch(es)?|yd|yards?|kg|kgs|kilos?|g|grams?|lbs?|pounds?|oz|ounces?|l|lit(er|re)s?|ml|gal(lons?)?|cups?|°?c|°?f|celsius|fahrenheit|kelvin|mph|kph|km/h)";
+const CONVERT_FULL = new RegExp(`\\d\\s*${UNIT}\\s+(to|in|into|as|nach|zu|auf)\\s+${UNIT}\\b`);
 const CONVERT_PART = new RegExp(`\\d\\s*${UNIT}\\b`);
 const COLOR_WORDS = /\b(red|crimson|scarlet|maroon|burgundy|pink|rose|coral|salmon|peach|orange|tangerine|amber|gold|yellow|mustard|lemon|cream|beige|sand|tan|brown|chocolate|olive|lime|green|sage|mint|emerald|forest|teal|turquoise|cyan|sky|blue|navy|cobalt|indigo|violet|purple|lavender|lilac|magenta|plum|grey|gray|slate|charcoal|black|white|ivory)(ish)?\b/;
 
@@ -36,6 +36,40 @@ const COLOR_REFERENCE = new RegExp(REFERENCE_RE.source, "i");
 
 const ZONE_WORD = new RegExp(`\\b(${Object.keys(ZONES).sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
 const CLOCK = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(noon|midnight)\b/;
+
+/**
+ * A whole-word pattern that treats umlauts as letters. `\b` doesn't: in `\bübermorgen`
+ * the ü counts as a non-word character, so it never matches.
+ */
+const W = (src: string) => new RegExp(`(?<![\\p{L}\\d])(?:${src})(?![\\p{L}\\d])`, "u");
+
+// German (incl. Swiss German) vocabulary. Compounds like "Zahnarzttermin" match on their stem.
+const DE = {
+  dateWords: W("heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|nächste woche|diese woche|mittag|abend|uhr|um \\d{1,2}"),
+  gather: W("termin|treffen|meeting|sitzung|besprechung|abendessen|mittagessen|zmittag|znacht|zmorge|frühstück|brunch|kaffee|kafi|apéro|apero|party|geburtstag|anruf|telefonat|call|vorstellungsgespräch|mit \\p{L}+"),
+  // Stems only: these appear inside compounds ("Zahnarzttermin") but not inside English words.
+  appointment: /(arzt|coiffeur|friseur|physio)/u,
+  reminder: W("erinnere? mich|erinnerung|nicht vergessen|denk (daran|dran)|vergiss nicht"),
+  shopping: W("kaufen|einkaufen|besorgen|posten|einkaufsliste"),
+  timerUnit: /\d+\s*(minuten|min|stunden?|std|sekunden?|sek)(?![\p{L}])/u,
+  timerWord: W("timer|stoppuhr|fokus|konzentration|pause|lernen"),
+  habit: W("jeden (tag|morgen|abend|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|täglich|jede woche|wöchentlich|\\d\\s*(x|mal) (pro|die|in der) woche|gewohnheit|routine"),
+  split: W("teilen|aufteilen|teile|geteilt"),
+  splitBy: W("(durch|unter|zwischen|auf) (\\d+|zwei|drei|vier|fünf|sechs)"),
+  expense: W("ausgegeben|bezahlt|gezahlt|gekauft|kostet|kosten|ausgabe"),
+  calc: /\d\s*%\s*von(?![\p{L}])|(?<![\p{L}])(was ist|rechne|berechne)(?![\p{L}]).*\d/u,
+  travel: W("flug|fliegen|reise|urlaub|ferien|zug nach|bus nach|roadtrip|ausflug|wochenende in"),
+  poll: W("oder"),
+  pollPair: W("\\p{L}+ oder \\p{L}+"),
+  pollWords: W("abstimmung|umfrage"),
+  countdown: W("tage (noch )?bis|wie lange (noch )?bis|wie viele tage (noch )?bis|countdown"),
+  time: W("wie spät|uhrzeit|zeit in"),
+  random: W("würfel\\p{L}*|würfle|münze|kopf oder zahl|zufallszahl|zufällig|wähle (eins|einen|eine)"),
+  goalOf: /\d[\d',]*\s*von\s*\d/u,
+  goalDone: W("geschafft|erledigt|bisher|gespart|gelesen|gelaufen"),
+  goalWord: W("ziel"),
+  note: W("ich glaube|ich denke|ich fühle|gefühl|idee|gedanke|vielleicht|mir ist aufgefallen"),
+};
 
 type Scores = Partial<Record<IntentKey, number>>;
 
@@ -55,7 +89,7 @@ function intentScores(raw: string): Scores {
   if (has(new RegExp(COLOR_WORDS.source + "\\s*$"), t)) add("color", 1.5);
   if (has(/\b(colou?r|shade|hue|palette|tone of)\b/, t)) add("color", 2);
   if (has(/[\w.+-]+@[\w-]+\.\w+/, t)) add("contact", 5);
-  if (has(/(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{3,5}/, t)) add("contact", 4);
+  if (has(/(?:\+41|0041|\b0)\s?\d{2}\s?\d{3}\s?\d{2}\s?\d{2}\b|(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{3,5}/, t)) add("contact", 4);
   if (has(/\b(remind|reminder|don'?t forget|remember to)\b/, t)) add("reminder", 6);
   if (has(/\b(split|divide|share)\b/, t)) add("split", num ? 5 : 3);
   if (has(/\b(between|among)\s+(\d+|two|three|four|five|six)\b/, t) && num) add("split", 2);
@@ -83,17 +117,39 @@ function intentScores(raw: string): Scores {
   if (zoneHits >= 2 && (has(CLOCK, t) || has(/\b(in|to)\b/, t))) add("timezone", 7);
   else if (zoneHits === 1 && (has(CLOCK, t) || has(/\btime\b/, t))) add("timezone", 5.5);
   // Random: dice, coins, "random number", "pick one"
-  if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\bdie\b|\brandom\b|\b(pick|choose) (one|a random|for me)\b/, t)) add("random", 6.5);
+  if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\b(roll|throw|a|one) die\b|\brandom\b|\b(pick|choose) (one|a random|for me)\b/, t)) add("random", 6.5);
   // Goal: "4 of 12 books", "save 50000, saved 12000", "goal"
   if (has(/\b\d[\d,]*\s*(of|\/|out of)\s*\d[\d,]*\b/, t) && has(/[a-z]{3,}/, t)) add("goal", 4.5);
   if (has(/\b(goal|target)\b/, t)) add("goal", 3);
   if (has(/\b(done|so far|saved|completed|finished)\b/, t) && has(/\d/, t)) add("goal", (t.match(/\d+/g)?.length ?? 0) >= 2 ? 5 : 2.5);
-  const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length;
+  // German. Scores mirror the English rules above so the two languages behave alike.
+  if (has(DE.reminder, t)) add("reminder", 6);
+  if (has(DE.split, t)) add("split", num ? 5 : 3);
+  if (has(DE.splitBy, t) && num) add("split", 2);
+  if (has(DE.expense, t)) add("expense", num ? 5 : 3);
+  if (has(DE.calc, t)) add("calc", 6);
+  if (has(DE.timerUnit, t)) add("timer", 3);
+  if (has(DE.timerWord, t) && num) add("timer", 2.5);
+  if (has(DE.habit, t)) add("habit", 5);
+  if (has(DE.travel, t)) add("travel", 5);
+  if (has(DE.poll, t) && t.endsWith("?")) add("poll", 5.5);
+  else if (has(DE.pollPair, t)) add("poll", 2);
+  if (has(DE.pollWords, t)) add("poll", 3);
+  if (has(DE.countdown, t)) add("countdown", 6.5);
+  if (zoneHits === 1 && has(DE.time, t)) add("timezone", 5.5);
+  if (has(DE.random, t)) add("random", 6.5);
+  if (has(DE.goalOf, t) && has(/\p{L}{3,}/u, t)) add("goal", 4.5);
+  if (has(DE.goalWord, t)) add("goal", 3);
+  if (has(DE.goalDone, t) && num) add("goal", (t.match(/\d+/g)?.length ?? 0) >= 2 ? 5 : 2.5);
+  if (has(DE.note, t)) add("note", 2);
+
+  const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
   if (listSeps >= 2) add("todo", 4);
   else if (listSeps === 1 && has(/^(buy|get|todo|to do|groceries)\b/, t)) add("todo", 3);
   if (has(/^(buy|get|pick up|grab)\b/, t)) add("todo", 2);
-  const gather = has(GATHER, t);
-  if (has(DATE_WORDS, t)) add("event", gather || words.length <= 6 ? 2.5 : 1);
+  if (has(DE.shopping, t)) add("todo", listSeps >= 1 ? 2 : 1);
+  const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
+  if (has(DATE_WORDS, t) || has(DE.dateWords, t)) add("event", gather || words.length <= 6 ? 2.5 : 1);
   if (gather) add("event", 3);
   if (has(/\b(on|over|via) (zoom|meet|teams|facetime)\b/, t)) add("event", 2);
   if (has(/\b(i think|i feel|felt|feeling|thinking|wonder|realized|idea|thought|maybe we)\b/, t)) add("note", 2);
@@ -111,7 +167,10 @@ function intentScores(raw: string): Scores {
     s.event = Math.min(s.event ?? 0, 2.5);
     s.habit = Math.min(s.habit ?? 0, 2);
   }
-  if ((s.habit ?? 0) >= 5) s.event = Math.min(s.event ?? 0, 2);
+  if ((s.habit ?? 0) >= 5) {
+    s.event = Math.min(s.event ?? 0, 2);
+    s.timer = Math.min(s.timer ?? 0, 2);
+  }
   if ((s.travel ?? 0) >= 5) s.event = Math.min(s.event ?? 0, 2);
   if ((s.poll ?? 0) >= 5) s.event = Math.min(s.event ?? 0, 2);
   if ((s.contact ?? 0) >= 4) s.timer = 0;
@@ -185,21 +244,33 @@ export function mockClassify(text: string): IntentResult {
         [/\b(can'?t wait|excited|yay|so pumped|!{1,}$)/, "excited"],
         [/\b(grateful|happy|love|thankful|glad|great)\b/, "positive"],
         [/\b(wonder|thinking about|realized|reflect|maybe|lately|i think)\b/, "reflective"],
+        [W("gestresst|stress|sorgen|müde|mühsam|frustriert|panik"), "stressed"],
+        [W("freue mich|kann es kaum erwarten|juhu|mega"), "excited"],
+        [W("dankbar|glücklich|froh|schön|super"), "positive"],
+        [W("ich glaube|ich denke|vielleicht|nachdenken|mir ist aufgefallen"), "reflective"],
       ], "neutral"),
       eventMode: choose(EVENT_MODES, t, [
         [/\b(zoom|meet|teams|facetime|video|skype|discord)\b/, "video_call"],
         [/\b(phone|call|ring)\b/, "phone_call"],
         [/\b(dinner|lunch|breakfast|coffee|drinks|party|at [a-z]+)\b/, "in_person"],
+        [W("videocall|videoanruf|über zoom|per zoom"), "video_call"],
+        [W("anruf|anrufen|telefon\\p{L}*"), "phone_call"],
+        [W("abendessen|mittagessen|zmittag|znacht|zmorge|frühstück|kaffee|treffen|apéro|apero|beim \\p{L}+|im \\p{L}+"), "in_person"],
       ], "unspecified"),
       transport: choose(TRANSPORTS, t, [
         [/\b(flight|fly|flying|plane|airport)\b/, "flight"],
         [/\b(train|rail)\b/, "train"],
         [/\b(bus|coach)\b/, "bus"],
         [/\b(drive|car|road ?trip)\b/, "car"],
+        [W("flug|fliegen|flughafen"), "flight"],
+        [W("zug|bahn|sbb"), "train"],
+        [W("auto|autofahrt|fahren"), "car"],
       ], "unspecified"),
       tripType: choose(TRIP_TYPES, t, [
         [/\b(work|business|conference|client|offsite|meeting)\b/, "work"],
         [/\b(vacation|holiday|beach|getaway|leisure|visit|weekend)\b/, "leisure"],
+        [W("geschäftsreise|arbeit|kunde|kundin|konferenz|messe"), "work"],
+        [W("ferien|urlaub|wochenende|besuch|strand"), "leisure"],
       ], "unspecified"),
       expenseCategory: choose(EXPENSE_CATEGORIES, t, [
         [/\b(uber|ola|cab|taxi|fuel|petrol|metro|bus|train|auto|parking)\b/, "transport"],
@@ -208,15 +279,25 @@ export function mockClassify(text: string): IntentResult {
         [/\b(movie|concert|game|tickets?|show)\b/, "entertainment"],
         [/\b(medicine|doctor|pharmacy|gym|hospital)\b/, "health"],
         [/\b(shoes|shirt|clothes|amazon|phone|laptop|headphones|gift)\b/, "shopping"],
+        [W("sbb|zug|tram|taxi|benzin|parkhaus|billett|halbtax|ga"), "transport"],
+        [W("essen|restaurant|migros|coop|lidl|aldi|lebensmittel|kaffee|zmittag|znacht|pizza|bier"), "food"],
+        [W("miete|strom|krankenkasse|swisscom|salt|sunrise|serafe|abo|rechnung|versicherung"), "bills"],
+        [W("kino|konzert|ausgang|bar|ticket|spiel"), "entertainment"],
+        [W("apotheke|arzt|zahnarzt|medikament\\p{L}*|fitness|physio"), "health"],
+        [W("kleider|schuhe|zalando|digitec|galaxus|geschenk"), "shopping"],
       ], "other"),
       colorMood,
       timerKind: choose(TIMER_KINDS, t, [
         [/\b(focus|pomodoro|deep work|study|work)\b/, "focus"],
+        [W("fokus|konzentration|lernen|arbeiten"), "focus"],
+        [W("pause|nickerchen"), "break"],
+        [W("stoppuhr"), "stopwatch"],
         [/\b(break|rest|nap|breather)\b/, "break"],
         [/\b(stopwatch|count up)\b/, "stopwatch"],
       ], "countdown"),
-      hasExplicitOptions: /\b\w+\s+(or|vs)\s+\w+/.test(t) ? 0.9 : 0.05,
-      isShoppingList: /\b(buy|get|groceries|shopping|milk|eggs|bread|coffee|pick up|order)\b/.test(t) ? 0.88 : 0.1,
+      hasExplicitOptions: /\b\w+\s+(or|vs)\s+\w+/.test(t) || DE.pollPair.test(t) ? 0.9 : 0.05,
+      isShoppingList:
+        /\b(buy|get|groceries|shopping|milk|eggs|bread|coffee|pick up|order)\b/.test(t) || DE.shopping.test(t) ? 0.88 : 0.1,
     },
     latencyMs: Math.round(90 + Math.random() * 130),
     questionCount: MOCK_QUESTION_COUNT,

@@ -4,17 +4,20 @@ export type RandomData =
   | { kind: "number"; min: number; max: number }
   | { kind: "pick"; options: string[] };
 
-const WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+const WORDS: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+  ein: 1, eine: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6,
+};
 
 export function parseRandom(text: string): RandomData {
   const t = text.toLowerCase().trim();
 
-  if (/\b(coin|heads|tails|toss)\b/.test(t)) return { kind: "coin" };
+  if (/\b(coin|heads|tails|toss)\b|münze|kopf oder zahl/u.test(t)) return { kind: "coin" };
 
   const dnd = t.match(/\b(\d+)?d(\d+)\b/);
   if (dnd) return { kind: "dice", count: clamp(Number(dnd[1] ?? 1), 1, 10), sides: clamp(Number(dnd[2]), 2, 1000) };
 
-  const dice = t.match(/\b(\d+|a|an|one|two|three|four|five|six)?\s*(?:dice|die)\b/);
+  const dice = t.match(/(?<![\p{L}])(?:(\d+|a|an|one|two|three|four|five|six|ein|eine|einen|zwei|drei|vier|fünf|sechs)\s*)?(?:dice|die|würfel)(?![\p{L}])/u);
   if (dice) {
     const n = dice[1] ? (WORDS[dice[1]] ?? Number(dice[1])) : 1;
     return { kind: "dice", count: clamp(n, 1, 10), sides: 6 };
@@ -26,9 +29,9 @@ export function parseRandom(text: string): RandomData {
     return { kind: "number", min: Math.min(a, b), max: Math.max(a, b) };
   }
 
-  const list = t.replace(/^.*?\b(?:pick|choose|decide|random(?:ly)?|between)\b\s*(?:one|a random one)?\s*(?:from|between|of|:)?\s*/, "");
+  const list = t.replace(/^.*?(?<![\p{L}])(?:pick|choose|decide|random(?:ly)?|between|wähle|entscheide|zufällig|zwischen)(?![\p{L}])\s*(?:one|a random one|eins|einen|eine)?\s*(?:from|between|of|aus|von|zwischen|:)?\s*/u, "");
   const options = list
-    .split(/\s*(?:,|\bor\b|\/|\n)\s*/)
+    .split(/\s*(?:,|\bor\b|\boder\b|\bund\b|\/|\n)\s*/)
     .map((s) => s.trim().replace(/[?.!]+$/, ""))
     .filter(Boolean)
     .map((s) => s.charAt(0).toUpperCase() + s.slice(1));

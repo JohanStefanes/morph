@@ -2,7 +2,12 @@ import { capitalize, collapse, tidy } from "./common";
 
 export type TimerData = { seconds: number | null; label: string };
 
-const UNIT: Record<string, number> = { h: 3600, m: 60, s: 1 };
+/** Seconds per unit word, English or German ("std" and "stunde" start with s, so match whole words). */
+function unitSeconds(u: string) {
+  if (/^(h|hr|hrs|hours?|std|stunden?)$/i.test(u)) return 3600;
+  if (/^(m|min|mins|minutes?|minuten?)$/i.test(u)) return 60;
+  return 1;
+}
 
 export function parseTimer(text: string): TimerData {
   let rest = ` ${collapse(text).toLowerCase()} `;
@@ -23,9 +28,9 @@ export function parseTimer(text: string): TimerData {
     }
   }
 
-  const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g;
+  const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s|stunden?|std|minuten?|sekunden?|sek)\b/g;
   rest = rest.replace(re, (_, n: string, u: string) => {
-    seconds += Number(n) * UNIT[u[0]];
+    seconds += Number(n) * unitSeconds(u);
     found = true;
     return " ";
   });
@@ -37,7 +42,7 @@ export function parseTimer(text: string): TimerData {
     return " ";
   });
 
-  const label = tidy(rest.replace(/\b(?:timer|set|start|a|for|countdown|of)\b/g, " "));
+  const label = tidy(rest.replace(/(?<![\p{L}])(?:timer|set|start|a|for|countdown|of|stelle|starte|einen|eine|für|von|und)(?![\p{L}])/gu, " "));
   return { seconds: found ? Math.round(seconds) : null, label: capitalize(label) };
 }
 

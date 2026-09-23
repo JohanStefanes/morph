@@ -12,14 +12,19 @@ export function parseGoal(text: string): GoalData {
   const val = (num: string, k?: string) => n(num) * (k ? 1000 : 1);
 
   // "4 of 12", "4/12", "4 out of 12"
-  const of = rest.match(new RegExp(String.raw`\b${NUM}\s*(?:of|/|out of)\s*${NUM}\b`, "i"));
+  const of = rest.match(new RegExp(String.raw`\b${NUM}\s*(?:of|/|out of|von)\s*${NUM}\b`, "i"));
   if (of) {
     current = val(of[1], of[2]);
     target = val(of[3], of[4]);
     rest = rest.replace(of[0], " ");
   } else {
     // "... 4 done", "saved 12000", "32 so far"
-    const done = rest.match(new RegExp(String.raw`(?:\b(?:saved|done|finished|completed|at)\s+${NUM}|\b${NUM}\s*(?:done|so far|completed|finished|in))\b`, "i"));
+    const done = rest.match(
+      new RegExp(
+        String.raw`(?:\b(?:saved|done|finished|completed|at|bisher|gespart)\s+${NUM}|\b${NUM}\s*(?:done|so far|completed|finished|in|geschafft|erledigt|bisher|gelesen|gespart|gelaufen))(?![\p{L}])`,
+        "iu",
+      ),
+    );
     if (done) {
       current = val(done[1] ?? done[3], done[2] ?? done[4]);
       rest = rest.replace(done[0], " ");
@@ -34,6 +39,7 @@ export function parseGoal(text: string): GoalData {
   const unitMatch = rest.match(/^\s*(?:[a-z]+\s+)?(books?|km|kms|miles?|pages?|workouts?|runs?|steps?|kg|lbs?|hours?|articles?|courses?|chf|fr|franken|\$|dollars)\b/i);
   const unit = unitMatch ? unitMatch[1].toLowerCase() : null;
   rest = rest.replace(/\b(?:goal|target|progress|this year|this month|so far|done|by (?:end of )?\w+|in (?:january|february|march|april|may|june|july|august|september|october|november|december))\b/gi, " ");
+  rest = rest.replace(/(?<![\p{L}])(?:ziel|dieses jahr|diesen monat|bis ende \p{L}+|bisher|geschafft|erledigt)(?![\p{L}])/giu, " ");
   rest = rest.replace(/[,;]+/g, " ");
   return { title: capitalize(tidy(rest)), current: Math.min(current, target ?? current), target, unit };
 }

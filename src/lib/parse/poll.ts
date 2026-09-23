@@ -2,8 +2,8 @@ import { capitalize, collapse } from "./common";
 
 export type PollData = { title: string; options: string[] };
 
-const QUESTION_START = /^(?:should|shall|what|which|where|when|who|do|does|would|want|let'?s|vote|poll)\b/i;
-const CONTEXT = /\s+((?:for|on|at|this|next|tonight|tomorrow|today)\b.*)$/i;
+const QUESTION_START = /^(?:should|shall|what|which|where|when|who|do|does|would|want|let'?s|vote|poll|sollen|sollten|was|welche[nrs]?|wo|wann|wer|wollen|lieber|abstimmung|umfrage)(?![\p{L}])/iu;
+const CONTEXT = /\s+((?:for|on|at|this|next|tonight|tomorrow|today|am|um|für|heute|morgen|diese[nsr]?|nächste[nsr]?)(?![\p{L}]).*)$/iu;
 
 export function parsePoll(text: string): PollData {
   let t = collapse(text).replace(/\?+$/, "");
@@ -15,7 +15,7 @@ export function parsePoll(text: string): PollData {
     t = t.slice(colon + 1).trim();
   }
 
-  let parts = t.split(/\s*(?:,|\bor\b|\bvs\.?\b|\/)\s*/i).filter(Boolean);
+  let parts = t.split(/\s*(?:,|\bor\b|\boder\b|\bvs\.?\b|\/)\s*/i).filter(Boolean);
   if (parts.length < 2) return { title: stem ? `${capitalize(stem)}?` : "", options: [] };
 
   let context: string | null = null;
@@ -36,7 +36,7 @@ export function parsePoll(text: string): PollData {
   }
 
   parts = parts.map((p) => p.trim()).filter(Boolean);
-  const base = capitalize(stem ?? parts.join(" or "));
+  const base = capitalize(stem ?? parts.join(/(?<![\p{L}])oder(?![\p{L}])/iu.test(t) ? " oder " : " or "));
   parts = parts.map(capitalize);
   const title = `${base}${context ? ` ${context}` : ""}?`;
   return { title, options: parts };

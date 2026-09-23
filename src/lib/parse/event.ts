@@ -21,7 +21,7 @@ const LINKS: Record<string, string> = {
   whatsapp: "WhatsApp",
 };
 
-const STOP = /\s+(?:on|at|in|for|about|to|from|via|over)\s+.*$/i;
+const STOP = /\s+(?:on|at|in|for|about|to|from|via|over|am|um|im|beim|über|per|für|wegen)\s+.*$/iu;
 
 export function parseEvent(text: string, ref?: Date): EventData {
   let rest = ` ${collapse(text)} `;
@@ -30,7 +30,7 @@ export function parseEvent(text: string, ref?: Date): EventData {
   if (date) rest = removeRange(rest, date.index, date.text.length);
 
   let link: string | null = null;
-  const linkRe = /\s(?:on|over|via)\s+(google meet|gmeet|zoom|meet|teams|facetime|skype|discord|whatsapp)\b/i;
+  const linkRe = /\s(?:on|over|via|über|per|auf)\s+(google meet|gmeet|zoom|meet|teams|facetime|skype|discord|whatsapp)\b/i;
   const lm = rest.match(linkRe);
   if (lm && lm.index !== undefined) {
     link = LINKS[lm[1].toLowerCase()] ?? null;
@@ -38,7 +38,7 @@ export function parseEvent(text: string, ref?: Date): EventData {
   }
 
   let location: string | null = null;
-  const locRe = /\s(?:at|in)\s+(?!\d)([a-z][\w' ]{1,40}?)(?=\s+(?:with|on|for)\s|\s*$)/i;
+  const locRe = /\s(?:at|in|im|beim)\s+(?!\d)(\p{L}[\p{L}\d' ]{1,40}?)(?=\s+(?:with|on|for|mit|am|für)\s|\s*$)/iu;
   const loc = rest.match(locRe);
   if (loc && loc.index !== undefined) {
     location = titleCase(loc[1].trim());
@@ -46,14 +46,15 @@ export function parseEvent(text: string, ref?: Date): EventData {
   }
 
   let people: string[] = [];
-  const withRe = /\swith\s+(.+)$/i;
+  const withRe = /\s(?:with|mit)\s+(.+)$/i;
   const wm = rest.match(withRe);
   if (wm && wm.index !== undefined) {
     const segment = wm[1].replace(STOP, "");
     people = segment
-      .split(/\s*(?:,|&|\band\b)\s*/i)
+      .split(/\s*(?:,|&|\band\b|\bund\b)\s*/i)
       .map((p) => p.trim())
-      .filter((p) => p && p.split(" ").length <= 3 && !/^(the|my|a)$/i.test(p))
+      .map((p) => p.replace(/^(?:dem|der|den|meinem|meiner|meinen)\s+/i, ""))
+      .filter((p) => p && p.split(" ").length <= 3 && !/^(the|my|a|dem|der|den)$/i.test(p))
       .map((p) => titleCase(p));
     rest = rest.slice(0, wm.index) + " " + wm[1].slice(segment.length);
   }

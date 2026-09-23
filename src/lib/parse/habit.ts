@@ -4,6 +4,9 @@ export type HabitData = { title: string; days: number[]; perWeek: number | null;
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DAY_RE = /\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|sday|urday|rsday)?s?\b/gi;
+const DE_DAYS = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
+const DE_DAY_RE = /(?<![\p{L}])(?:jeden\s+)?(sonntag|montag|dienstag|mittwoch|donnerstag|freitag|samstag)s?(?![\p{L}])/giu;
+const DE_TIMES: Record<string, number> = { einmal: 1, zweimal: 2, dreimal: 3, viermal: 4, fünfmal: 5 };
 
 export function parseHabit(text: string): HabitData {
   let rest = ` ${collapse(text)} `;
@@ -19,7 +22,25 @@ export function parseHabit(text: string): HabitData {
     label = `${perWeek}× a week`;
   }
 
-  if (/\b(?:every\s*day|daily|every (?:morning|night|evening|afternoon)|each (?:day|morning|night))\b/i.test(rest)) {
+  const dx = rest.match(/(?<![\p{L}])(\d|einmal|zweimal|dreimal|viermal|fünfmal)\s*(?:x|mal)?\s*(?:pro|die|in der|jede)\s+woche(?![\p{L}])/iu);
+  if (!nx && dx) {
+    const word = dx[1].toLowerCase();
+    perWeek = DE_TIMES[word] ?? Number(word);
+    rest = rest.replace(dx[0], " ");
+    label = `${perWeek}× a week`;
+  }
+  const deDaily = /(?<![\p{L}])(?:jeden\s+(tag|morgen|abend|mittag)|täglich)(?![\p{L}])/iu;
+
+  if (deDaily.test(rest)) {
+    days = [0, 1, 2, 3, 4, 5, 6];
+    const part = rest.match(deDaily)?.[1]?.toLowerCase();
+    label = part === "morgen" ? "Every morning" : part === "abend" ? "Every evening" : "Daily";
+    rest = rest.replace(new RegExp(deDaily.source, "giu"), " ");
+  } else if (/(?<![\p{L}])(?:werktags|unter der woche)(?![\p{L}])/iu.test(rest)) {
+    days = [1, 2, 3, 4, 5];
+    label = "Weekdays";
+    rest = rest.replace(/(?<![\p{L}])(?:werktags|unter der woche)(?![\p{L}])/giu, " ");
+  } else if (/\b(?:every\s*day|daily|every (?:morning|night|evening|afternoon)|each (?:day|morning|night))\b/i.test(rest)) {
     days = [0, 1, 2, 3, 4, 5, 6];
     const part = rest.match(/\b(?:every|each)\s+(morning|night|evening|afternoon)\b/i);
     label = part ? `Every ${part[1].toLowerCase()}` : "Daily";
@@ -34,6 +55,10 @@ export function parseHabit(text: string): HabitData {
     rest = rest.replace(/\b(?:every\s+)?weekends?\b/gi, " ");
   } else {
     const found = new Set<number>();
+    rest = rest.replace(DE_DAY_RE, (m: string, d: string) => {
+      found.add(DE_DAYS.indexOf(d.toLowerCase()));
+      return " ";
+    });
     rest = rest.replace(DAY_RE, (m: string, d: string) => {
       const i = DAYS.indexOf(d.slice(0, 3).toLowerCase());
       if (i >= 0) found.add(i);
@@ -45,12 +70,13 @@ export function parseHabit(text: string): HabitData {
     }
   }
 
-  if (!label && /\bweekly\b/i.test(rest)) {
+  if (!label && /(?<![\p{L}])(?:weekly|wöchentlich|jede woche)(?![\p{L}])/iu.test(rest)) {
     perWeek = 1;
     label = "Weekly";
   }
 
   rest = rest.replace(/\b(?:every|each|weekly|habit|routine|start|i want to|i will|i'll|and)\b/gi, " ");
+  rest = rest.replace(/(?<![\p{L}])(?:jeden|jede|jedes|wöchentlich|gewohnheit|routine|ich will|ich möchte|und)(?![\p{L}])/giu, " ");
   rest = rest.replace(/\b(?:in the )?(?:morning|night|evening)s?\b/gi, " ");
   if (!days.length && perWeek) days = spread(perWeek);
   return { title: capitalize(tidy(rest)), days, perWeek, label };

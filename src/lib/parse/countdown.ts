@@ -16,8 +16,15 @@ const HOLIDAYS: Record<string, [number, number]> = {
   "valentine's day": [1, 14],
   "valentines day": [1, 14],
   valentines: [1, 14],
-  "independence day": [7, 15],
-  "republic day": [0, 26],
+  "swiss national day": [7, 1],
+  // German
+  weihnachten: [11, 25],
+  heiligabend: [11, 24],
+  silvester: [11, 31],
+  neujahr: [0, 1],
+  valentinstag: [1, 14],
+  bundesfeiertag: [7, 1],
+  nationalfeiertag: [7, 1],
 };
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -54,7 +61,12 @@ export function parseCountdown(text: string, ref: Date = new Date()): CountdownD
 
   if (!title) {
     title = capitalize(
-      tidy(rest.replace(/\b(?:how many|days?|weeks?|until|till|til|to go|left|countdown|count down|before|is it|are there|the)\b/gi, " ").replace(/\?/g, " ")),
+      tidy(
+        rest
+          .replace(/\b(?:how many|days?|weeks?|until|till|til|to go|left|countdown|count down|before|is it|are there|the)\b/gi, " ")
+          .replace(/(?<![\p{L}])(?:wie viele|wie lange|tage|wochen|noch|bis|zum|zur|countdown)(?![\p{L}])/giu, " ")
+          .replace(/\?/g, " "),
+      ),
     );
   }
 

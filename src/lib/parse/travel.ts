@@ -20,16 +20,16 @@ function weekend(ref: Date, next: boolean): [Date, Date] {
 }
 
 const STOP_WORDS =
-  /\s+(?:to|next|this|on|for|from|in|by|via|tomorrow|today|tonight|with|and|trip|flight|train|bus|weekend|week|month|work|business|vacation|holiday|leave|leaving|return(?:ing)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?|\d)\b.*$/i;
+  /\s+(?:to|next|this|on|for|from|in|by|via|tomorrow|today|tonight|with|and|trip|flight|train|bus|weekend|week|month|work|business|vacation|holiday|leave|leaving|return(?:ing)?|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day)?|nach|von|ab|am|um|im|mit|und|für|zum|über|nächste[nsr]?|diese[nsr]?|kommende[nsr]?|wochenende|woche|morgen|übermorgen|heute|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|ferien|urlaub|geschäftlich|reise|flug|zug|\d)(?![\p{L}]).*$/iu;
 
 export function parseTravel(text: string, ref: Date = new Date()): TravelData {
   let rest = ` ${collapse(text)} `;
   let start: Date | null = null;
   let end: Date | null = null;
 
-  const wk = rest.match(/\b(this|next)\s+weekend\b/i);
+  const wk = rest.match(/(?<![\p{L}])(this|next|dieses|nächstes|kommendes)\s+(?:weekend|wochenende)(?![\p{L}])/iu);
   if (wk) {
-    [start, end] = weekend(ref, wk[1].toLowerCase() === "next");
+    [start, end] = weekend(ref, /^(next|nächstes|kommendes)$/i.test(wk[1]));
     rest = rest.replace(wk[0], " ");
   } else {
     // "12-15 oct" → chrono handles ranges; normalise en dashes first.
@@ -48,8 +48,8 @@ export function parseTravel(text: string, ref: Date = new Date()): TravelData {
     return place ? titleCase(place) : null;
   };
 
-  const destination = grab(/\b(?:to|for|visit(?:ing)?|in)\s+([a-z][a-z .'-]{1,40})/i);
-  const origin = grab(/\bfrom\s+([a-z][a-z .'-]{1,40})/i);
+  const destination = grab(/(?<![\p{L}])(?:to|for|visit(?:ing)?|in|nach)\s+(\p{L}[\p{L} .'-]{1,40})/iu);
+  const origin = grab(/(?<![\p{L}])(?:from|von|ab)\s+(\p{L}[\p{L} .'-]{1,40})/iu);
   return { destination, origin, start, end };
 }
 

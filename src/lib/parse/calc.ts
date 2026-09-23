@@ -8,12 +8,12 @@ const RIGHT = new Set(["^", "u-"]);
 /** Normalize natural phrasing into an arithmetic expression. */
 export function normalizeExpression(text: string): string {
   let s = text.toLowerCase().trim();
-  s = s.replace(/^(?:what(?:'s| is)|calc(?:ulate)?|compute|how much is)\s+/, "").replace(/[=?]+\s*$/, "");
+  s = s.replace(/^(?:what(?:'s| is)|calc(?:ulate)?|compute|how much is|was ist|wie viel ist|rechne|berechne)\s+/, "").replace(/[=?]+\s*$/, "");
   s = s.replace(/(\d),(\d{3})/g, "$1$2");
   s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*off\s+(\d+(?:\.\d+)?)/g, "$2*(1-$1/100)");
-  s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*of\s+/g, "($1/100)*");
+  s = s.replace(/(\d+(?:\.\d+)?)\s*%\s*(?:of|von)\s+/g, "($1/100)*");
   s = s.replace(/(\d+(?:\.\d+)?)\s*%/g, "($1/100)");
-  s = s.replace(/\bplus\b/g, "+").replace(/\bminus\b/g, "-").replace(/\b(?:times|multiplied by)\b/g, "*");
+  s = s.replace(/\bplus\b/g, "+").replace(/\bminus\b/g, "-").replace(/\b(?:times|multiplied by|mal)\b/g, "*").replace(/\bgeteilt durch\b/g, "/");
   s = s.replace(/\b(?:divided by|over)\b/g, "/").replace(/\bsquared\b/g, "^2").replace(/\bcubed\b/g, "^3");
   s = s.replace(/[×x]/g, "*").replace(/÷/g, "/").replace(/\*\*/g, "^");
   return s;
