@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { TimerData } from "@/lib/parse/timer";
 import { formatClock } from "@/lib/parse/timer";
+import { sendAlert } from "@/lib/alerts";
 import { spring } from "@/lib/motion";
 import { Field, Meta, Placeholder } from "./shared";
 import type { CardProps } from "./types";
@@ -42,7 +43,10 @@ export function TimerRing({ data, signals, interactive }: CardProps<TimerData>) 
     const id = setInterval(() => {
       const e = base.current + (performance.now() - (startedAt.current ?? 0)) / 1000;
       setElapsed(stopwatch ? e : Math.min(total, e));
-      if (!stopwatch && e >= total) setRunning(false);
+      if (!stopwatch && e >= total) {
+        setRunning(false);
+        sendAlert("Timer done", data.label || describe(total));
+      }
     }, 200);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only (re)start on toggle

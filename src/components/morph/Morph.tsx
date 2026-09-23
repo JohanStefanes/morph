@@ -24,6 +24,8 @@ import { MorphContainer } from "./MorphContainer";
 import { RecentStack } from "./RecentStack";
 import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
+import { dueAtFor, ensurePermission, useAlerts } from "@/lib/alerts";
+import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
 
 const subscribeNoop = () => () => {};
 
@@ -57,6 +59,7 @@ function IntentCard<K extends CardIntent>(props: {
   readiness: ReturnType<typeof useSpring>;
   ghost: boolean;
   editing: boolean;
+  uid: string;
   onConfirm: () => void;
 }) {
   const { intent, text, signals } = props;
@@ -85,6 +88,10 @@ export function Morph() {
   const [draftId, setDraftId] = useState(newId);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const obsidian = useObsidian();
+  // A category picked on the expense card (the text doesn't carry it); cleared with the draft.
+  const [pickedCategory, setPickedCategory] = useState<string | null>(null);
+  useAlerts(saved, !flags.demo);
 
   // Fold each new result into the calm UI state (decide + signal gating).
   if (seen !== result) {
@@ -119,6 +126,7 @@ export function Morph() {
 
   /** Clear the input. When editing a saved item, it returns to the list unchanged. */
   const reset = () => {
+    setPickedCategory(null);
     setText("");
     setMem(initialMemory);
     setGated(neutralGated);
@@ -134,14 +142,28 @@ export function Morph() {
       ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[chip] : null;
     if (!target || !text.trim()) return false;
     const { summary } = derive(target, text, gated);
+    const now = Date.now();
+    // Reminders and timers alert when due; the expense category isn't in the text, so keep it.
+    const extras = {
+      dueAt: dueAtFor(target, parseFor(target, text), now),
+      firedAt: null,
+      category: target === "expense" ? (pickedCategory ?? gated.expenseCategory ?? "other") : null,
+    };
+    if (extras.dueAt && !flags.demo) void ensurePermission();
+    let saved: SavedItem;
     if (editingId !== null) {
       // Save edits in place, keeping the item's position in the list.
-      savedItems.update((list) => list.map((x) => (x.id === editingId ? { ...x, intent: target, summary, text } : x)));
+      const prev = savedItems.getSnapshot().find((x) => x.id === editingId);
+      saved = { ...(prev ?? { id: editingId, createdAt: now }), intent: target, summary, text, ...extras };
+      savedItems.update((list) => list.map((x) => (x.id === editingId ? saved : x)));
       setAnnouncement(`Updated ${registry[target].label.toLowerCase()}: ${summary}`);
     } else {
-      const item: SavedItem = { id: draftId, intent: target, summary, text, createdAt: Date.now() };
-      savedItems.update((list) => (flags.demo ? [item, ...list].slice(0, 9) : [item, ...list])); // demo list is in-memory
+      saved = { id: draftId, intent: target, summary, text, createdAt: now, ...extras };
+      savedItems.update((list) => (flags.demo ? [saved, ...list].slice(0, 9) : [saved, ...list])); // demo list is in-memory
       setAnnouncement(`Added ${registry[target].label.toLowerCase()}: ${summary}`);
+    }
+    if (obsidian.enabled && obsidian.autosave && !flags.demo && !saved.obsidianAt) {
+      sendToObsidian(saved, registry[target].label).catch((e: Error) => notify(e.message, { lead: "Obsidian" }));
     }
     setFlyingId(editingId ?? draftId);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.
@@ -151,6 +173,7 @@ export function Morph() {
     setMem(initialMemory);
     setGated(neutralGated);
     setDraftId(newId());
+    setPickedCategory(null);
     return true;
   };
 
@@ -159,6 +182,7 @@ export function Morph() {
     complete(); // file away whatever is being drafted instead of discarding it
     setEditingId(item.id);
     setDraftId(item.id);
+    setPickedCategory(item.category ?? null);
     setText(item.text);
     setMem(force(item.intent, item.text));
     setGated(neutralGated);
@@ -219,6 +243,7 @@ export function Morph() {
           el.setSelectionRange(end, end);
         });
       },
+      setCategory: setPickedCategory,
     }),
     [],
   );
@@ -318,7 +343,7 @@ export function Morph() {
               >
                 <GhostPreview ghost={ghost}>
                   <DraftContext value={draft}>
-                    <IntentCard intent={intent} text={text} signals={gated} readiness={readiness} ghost={ghost} editing={editingId !== null} onConfirm={complete} />
+                    <IntentCard intent={intent} text={text} signals={gated} readiness={readiness} ghost={ghost} editing={editingId !== null} uid={String(draftId)} onConfirm={complete} />
                   </DraftContext>
                 </GhostPreview>
               </motion.div>

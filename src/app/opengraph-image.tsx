@@ -25,7 +25,7 @@ export default function OpengraphImage() {
           }}
         >
           <div style={{ fontSize: 38, color: ink, letterSpacing: -0.5, display: "flex" }}>
-            dinner with priya friday 8pm on zoom<span style={{ color: "#3b5bdb" }}>|</span>
+            dinner with lena friday 8pm on zoom<span style={{ color: "#3b5bdb" }}>|</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
             <div style={{ width: 64, height: 64, borderRadius: 18, background: "#f4f4f2", display: "flex", alignItems: "center", justifyContent: "center" }}>

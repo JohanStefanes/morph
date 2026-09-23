@@ -5,13 +5,13 @@ import { useEffect, useRef } from "react";
 type Step = { text: string; then?: string };
 
 export const DEMO_SCRIPT: Step[] = [
-  { text: "dinner with priya friday 8pm", then: " on zoom" },
+  { text: "dinner with lena friday 8pm", then: " on zoom" },
   { text: "buy milk, eggs, bread and coffee" },
   { text: "25 min focus" },
   { text: "#ff6b35" },
-  { text: "split 2400 between 3" },
+  { text: "split 120 between 4" },
   { text: "5 miles in km" },
-  { text: "flight to goa next weekend" },
+  { text: "train to geneva next weekend" },
   { text: "pizza or burgers for friday?" },
   { text: "days until christmas" },
   { text: "3pm pst in ist" },

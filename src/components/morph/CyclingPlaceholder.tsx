@@ -5,18 +5,18 @@ import { useEffect, useState } from "react";
 import { tween } from "@/lib/motion";
 
 const EXAMPLES = [
-  "dinner with priya friday 8pm",
+  "dinner with lena friday 8pm",
+  "morgen um 10 Zahnarzt",
   "buy milk, eggs, bread and coffee",
   "25 min focus",
   "a warm sunset orange",
-  "split 2400 between 3",
+  "120 Franken durch 4 teilen",
   "5 miles in km",
-  "flight to goa next weekend",
+  "train to geneva next weekend",
   "pizza or burgers for friday?",
-  "days until christmas",
-  "3pm pst in ist",
-  "roll 2d6",
-  "minecraft diamond",
+  "Tage bis Weihnachten",
+  "3pm in tokyo",
+  "remind me at 5pm to call the bank",
 ];
 
 export function CyclingPlaceholder() {

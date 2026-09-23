@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/laya/types";
 import { formatAmount } from "@/lib/parse/common";
 import type { ExpenseData } from "@/lib/parse/expense";
 import { CATEGORY_ICON, CATEGORY_LABEL } from "./icons";
-import { AnimatedNumber, Field, HeroNumber, IconSwap, Missing, Placeholder } from "./shared";
+import { AnimatedNumber, DraftContext, Field, HeroNumber, IconSwap, Missing, Placeholder } from "./shared";
 import type { CardProps } from "./types";
 
 export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData>) {
   const [picked, setPicked] = useState<ExpenseCategory | null>(null);
+  const draft = useContext(DraftContext);
   const category = picked ?? signals.expenseCategory ?? "other";
 
   return (
@@ -21,7 +22,10 @@ export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           {data.item ? <h2 className="text-[17px] leading-6 font-[550] text-pretty break-words">{data.item}</h2> : <Placeholder insert=" on ">Add what it was for</Placeholder>}
-          <Select value={category} onValueChange={(v) => setPicked(v as ExpenseCategory)} disabled={!interactive}>
+          <Select value={category} onValueChange={(v) => {
+              setPicked(v as ExpenseCategory);
+              draft?.setCategory?.(v);
+            }} disabled={!interactive}>
             <SelectTrigger size="sm" className="h-7 w-fit gap-1 rounded-full border-none bg-secondary px-2.5 text-[13px] font-medium text-ink-2 shadow-none" aria-label="Category">
               <SelectValue />
             </SelectTrigger>

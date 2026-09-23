@@ -115,6 +115,11 @@ describe("German: parsers", () => {
   test("travel: von Zürich nach Genf", () => expect(parseTravel("Zug von Zürich nach Genf am Montag", REF)).toMatchObject({ origin: "Zürich", destination: "Genf" }));
   test("poll: oder", () => expect(parsePoll("Pizza oder Burger am Freitag?").options).toEqual(["Pizza", "Burger"]));
   test("countdown: Weihnachten", () => expect(parseCountdown("Tage bis Weihnachten", REF).date).toEqual(new Date(2026, 11, 25)));
+  test("convert: 5 Meilen in km", async () => {
+    const { parseConvert } = await import("@/lib/parse/convert");
+    expect(parseConvert("5 Meilen in km")).toMatchObject({ from: "mi", to: "km" });
+    expect(parseConvert("20 Grad Celsius in Fahrenheit").result).toBeCloseTo(68);
+  });
   test("calc: 18% von 3450", () => expect(parseCalc("18% von 3450").result).toBeCloseTo(621));
   test("random: Münze", () => expect(parseRandom("Münze werfen").kind).toBe("coin"));
   test("random: würfeln", () => expect(parseRandom("zwei Würfel würfeln")).toEqual({ kind: "dice", count: 2, sides: 6 }));

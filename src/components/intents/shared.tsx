@@ -7,7 +7,11 @@ import { spring, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** Lets a card write back into the main input — the text stays the source of truth. */
-export const DraftContext = createContext<{ append: (snippet: string) => void } | null>(null);
+export const DraftContext = createContext<{
+  append: (snippet: string) => void;
+  /** A choice made on the card that the text doesn't carry (e.g. an expense category), kept when saving. */
+  setCategory?: (category: string | null) => void;
+} | null>(null);
 
 const placeholderClass =
   "inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground";
@@ -140,6 +144,6 @@ export function formatWhen(date: Date, hasTime: boolean, now = new Date()) {
         : days > 1 && days < 7
           ? date.toLocaleDateString("en-US", { weekday: "long" })
           : date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const time = hasTime ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: date.getMinutes() ? "2-digit" : undefined }) : null;
+  const time = hasTime ? date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null;
   return { day, time };
 }

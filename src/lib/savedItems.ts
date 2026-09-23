@@ -8,6 +8,13 @@ export const savedItemSchema = z.object({
   summary: z.string(),
   text: z.string(),
   createdAt: z.number(),
+  /** When a reminder or timer should alert (ms since epoch), and when it did. */
+  dueAt: z.number().nullish(),
+  firedAt: z.number().nullish(),
+  /** Expense category as classified when saved; the text alone doesn't carry it. */
+  category: z.string().nullish(),
+  /** When the card was written to the Obsidian vault. */
+  obsidianAt: z.number().nullish(),
 });
 export type SavedItem = z.infer<typeof savedItemSchema>;
 
@@ -67,6 +74,38 @@ export const savedItems = {
     listeners.forEach((l) => l());
   },
 };
+
+const EXPORT_VERSION = 1;
+
+/** Everything saved, as a JSON file the user keeps (or imports on another machine). */
+export function exportItems(items: SavedItem[]): string {
+  return JSON.stringify({ app: "morph", version: EXPORT_VERSION, exportedAt: new Date().toISOString(), items }, null, 2);
+}
+
+/**
+ * Parse an export (or a bare array of items). Returns the valid items; items whose id
+ * already exists are skipped by `mergeImported`, so importing twice is harmless.
+ */
+export function parseImport(json: string): { items: SavedItem[]; skipped: number } {
+  const raw: unknown = JSON.parse(json);
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" && "items" in raw && Array.isArray(raw.items) ? raw.items : null;
+  if (!list) throw new Error("Not a Morph export");
+  const items: SavedItem[] = [];
+  let skipped = 0;
+  for (const entry of list) {
+    const parsed = savedItemSchema.safeParse(entry);
+    if (parsed.success) items.push(parsed.data);
+    else skipped++;
+  }
+  return { items, skipped };
+}
+
+export function mergeImported(current: SavedItem[], incoming: SavedItem[]): { list: SavedItem[]; added: number } {
+  const ids = new Set(current.map((x) => x.id));
+  const fresh = incoming.filter((x) => !ids.has(x.id));
+  const list = [...current, ...fresh].sort((a, b) => b.createdAt - a.createdAt);
+  return { list, added: fresh.length };
+}
 
 let last = 0;
 /** Unique, increasing ids that never collide with ones already saved. */

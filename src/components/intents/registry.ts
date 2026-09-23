@@ -81,7 +81,7 @@ const TONE_EDGE = {
 export const registry: Registry = {
   event: {
     label: "Event",
-    example: "dinner with priya friday 8pm",
+    example: "dinner with lena friday 8pm",
     icon: CalendarDays,
     signals: ["eventMode", "recurring"],
     badges: repeats,
@@ -137,7 +137,7 @@ export const registry: Registry = {
   },
   split: {
     label: "Split",
-    example: "split 2400 between 3",
+    example: "split 120 between 4",
     icon: Users,
     signals: [],
     summary: (d) =>
@@ -146,7 +146,7 @@ export const registry: Registry = {
   },
   expense: {
     label: "Expense",
-    example: "spent 450 on uber",
+    example: "spent 24 on pizza",
     icon: Wallet,
     signals: ["expenseCategory"],
     headerIcon: (s) => (s.expenseCategory ? CATEGORY_ICON[s.expenseCategory] : Wallet),
@@ -174,7 +174,7 @@ export const registry: Registry = {
   },
   travel: {
     label: "Trip",
-    example: "flight to goa next weekend",
+    example: "train to geneva next weekend",
     icon: TRANSPORT_ICON.flight,
     signals: ["transport", "tripType"],
     headerIcon: (s) => TRANSPORT_ICON[s.transport ?? "unspecified"],
@@ -197,7 +197,7 @@ export const registry: Registry = {
   },
   contact: {
     label: "Contact",
-    example: "rahul 98200 12345 rahul@mail.com",
+    example: "lena 079 123 45 67 lena@mail.ch",
     icon: Contact,
     signals: [],
     summary: (d) => [d.name || "Contact", d.phone ?? d.email].filter(Boolean).join(" · "),
@@ -222,7 +222,7 @@ export const registry: Registry = {
   },
   timezone: {
     label: "Time zone",
-    example: "3pm pst in ist",
+    example: "3pm in tokyo",
     icon: Globe,
     signals: [],
     summary: (d) =>

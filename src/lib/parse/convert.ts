@@ -30,6 +30,10 @@ export const UNIT_ALIASES: Record<string, string> = {
   k: "K", kelvin: "K",
   "km/h": "km/h", kmh: "km/h", kph: "km/h",
   mph: "m/h",
+  // German
+  meile: "mi", meilen: "mi", zentimeter: "cm", fuss: "ft", "fuß": "ft", zoll: "in",
+  kilogramm: "kg", gramm: "g", pfund: "lb", unze: "oz", unzen: "oz", gallone: "gal", gallonen: "gal",
+  tasse: "cup", tassen: "cup", "grad celsius": "C", "grad fahrenheit": "F", "°": "C",
 };
 
 const DEFAULT_TARGET: Record<string, string> = {
@@ -53,8 +57,8 @@ const UNIT_PATTERN = Object.keys(UNIT_ALIASES)
   .map((u) => u.replace(/[/.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
 
-const FULL_RE = new RegExp(`(-?\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})\\s+(?:to|in|into|as|=|->)\\s+(${UNIT_PATTERN})(?![a-z])`, "i");
-const PART_RE = new RegExp(`(-?\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})(?![a-z])`, "i");
+const FULL_RE = new RegExp(`(-?\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})\\s+(?:to|in|into|as|nach|zu|auf|=|->)\\s+(${UNIT_PATTERN})(?![\\p{L}])`, "iu");
+const PART_RE = new RegExp(`(-?\\d+(?:\\.\\d+)?)\\s*(${UNIT_PATTERN})(?![\\p{L}])`, "iu");
 
 export function unitOptions(unit: string): string[] {
   try {

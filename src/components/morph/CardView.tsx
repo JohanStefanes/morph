@@ -13,6 +13,7 @@ import { spring, tween } from "@/lib/motion";
 import type { ParsedMap } from "@/lib/parse";
 import type { GatedSignals } from "@/lib/signals";
 import { cn } from "@/lib/utils";
+import { CardActions } from "./CardActions";
 
 type Props<K extends CardIntent> = {
   intent: K;
@@ -22,10 +23,12 @@ type Props<K extends CardIntent> = {
   ghost: boolean;
   /** Reopened from the saved list: Enter saves, Esc cancels. */
   editing?: boolean;
+  /** The card's id, shared with its saved row (calendar UID). */
+  uid: string;
   onConfirm: () => void;
 };
 
-export function CardView<K extends CardIntent>({ intent, data, signals, readiness, ghost, editing, onConfirm }: Props<K>) {
+export function CardView<K extends CardIntent>({ intent, data, signals, readiness, ghost, editing, uid, onConfirm }: Props<K>) {
   const def = registry[intent];
   const reduce = useReducedMotion();
   const Icon = def.headerIcon?.(signals, data) ?? def.icon;
@@ -88,7 +91,8 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
             <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
               <Kbd>Esc</Kbd> {editing ? "to cancel" : "to clear"}
             </span>
-            <motion.div style={{ opacity: btnOpacity, y: btnY }}>
+            <motion.div style={{ opacity: btnOpacity, y: btnY }} className="flex items-center gap-1">
+              <CardActions intent={intent} data={data} summary={def.summary(data)} uid={uid} />
               <Button size="sm" onClick={onConfirm} className="gap-1.5 rounded-full pr-2 pl-3">
                 {editing ? "Save" : "Add"} {def.label.toLowerCase()}
                 <CornerDownLeft className="size-3.5 opacity-60" aria-hidden />
