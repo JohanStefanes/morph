@@ -22,6 +22,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 BINARY_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
 cp "$BINARY_PATH" "$MACOS_DIR/$APP_NAME"
+cp Icon/AppIcon.icns "$RESOURCES_DIR/AppIcon.icns"   # regenerate with Icon/make-icon.sh
 
 cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -42,6 +43,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>

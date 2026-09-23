@@ -1,5 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="16" fill="#1a1a19"/>
-  <rect x="12" y="18" width="40" height="12" rx="6" fill="#fafaf9"/>
-  <rect x="12" y="34" width="26" height="12" rx="6" fill="#3b5bdb"/>
+  <!-- Same design as the macOS app icon (macos/Icon/AppIcon.svg), simplified for tab size. -->
+  <rect width="64" height="64" rx="15" fill="#1c1c1e"/>
+  <rect x="9" y="11" width="46" height="13" rx="6.5" fill="#fafaf9"/>
+  <rect x="14.5" y="14" width="2.5" height="7" rx="1.25" fill="#3b5bdb"/>
+  <rect x="13" y="35" width="38" height="21" rx="6" fill="#3b5bdb" fill-opacity="0.4"/>
+  <rect x="9" y="31" width="46" height="23" rx="7" fill="#4c6ef5"/>
+  <rect x="14" y="37" width="7" height="7" rx="2" fill="#fafaf9"/>
+  <rect x="24" y="38" width="20" height="3" rx="1.5" fill="#fafaf9"/>
 </svg>

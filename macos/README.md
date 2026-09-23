@@ -40,6 +40,13 @@ open /Applications/Morph.app
 (bundle id `ch.johanstefanes.morph`, `LSUIElement` set so it's menu-bar-only),
 and ad-hoc codesigns it.
 
+## Icon
+
+`Icon/AppIcon.svg` is the source: a text input turning into a card, in Morph's blue.
+`Icon/make-icon.sh` renders it into `Icon/AppIcon.icns` (needs `brew install librsvg`),
+which `build.sh` copies into the app. The web favicon (`src/app/icon.svg`) is the same design,
+simplified for tab size.
+
 ## Settings
 
 Configurable via environment variables (or `UserDefaults`, same keys without
