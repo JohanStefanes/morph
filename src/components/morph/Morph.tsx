@@ -29,6 +29,12 @@ import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
 
 const subscribeNoop = () => () => {};
 
+/** Asks the Morph menu bar app (macos/) to hide its panel; a no-op in a normal browser. */
+function hideNativePanel() {
+  const w = window as unknown as { webkit?: { messageHandlers?: { morph?: { postMessage: (m: string) => void } } } };
+  w.webkit?.messageHandlers?.morph?.postMessage("hide");
+}
+
 function useSearchFlags() {
   const search = useSyncExternalStore(
     subscribeNoop,
@@ -259,6 +265,8 @@ export function Morph() {
       else complete();
     } else if (e.key === "Escape") {
       e.preventDefault();
+      // In the macOS menu bar app, Esc on an empty input closes the panel (like Spotlight).
+      if (text === "" && editingId === null) hideNativePanel();
       reset();
     } else if (e.key === "Tab" && ghost) {
       e.preventDefault();

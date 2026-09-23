@@ -1,0 +1,48 @@
+import Foundation
+
+/// Central place for all user-configurable values. Reads from environment
+/// variables first (useful for development / launch agents), then falls back
+/// to `UserDefaults`, then to a hard-coded default.
+enum Config {
+    static var morphURL: URL {
+        URL(string: value(envKey: "MORPH_URL", defaultsKey: "MorphURL", default: "http://localhost:\(morphPort)"))!
+    }
+
+    static var layaMCPDir: URL {
+        expand(value(envKey: "LAYA_MCP_DIR", defaultsKey: "LayaMCPDir", default: "~/Documents/dev/Johan/laya-mcp"))
+    }
+
+    static var morphDir: URL {
+        expand(value(envKey: "MORPH_DIR", defaultsKey: "MorphDir", default: "~/Documents/dev/Johan/morph"))
+    }
+
+    static var layaPort: UInt16 { port(envKey: "LAYA_PORT", defaultsKey: "LayaPort", default: 8766) }
+    static var morphPort: UInt16 { port(envKey: "MORPH_PORT", defaultsKey: "MorphPort", default: 3000) }
+
+    private static func port(envKey: String, defaultsKey: String, default fallback: UInt16) -> UInt16 {
+        UInt16(value(envKey: envKey, defaultsKey: defaultsKey, default: String(fallback))) ?? fallback
+    }
+
+    static var layaStatusURL: URL {
+        URL(string: "http://127.0.0.1:\(layaPort)/status")!
+    }
+
+    static var logsDirectory: URL {
+        let base = FileManager.default.homeDirectoryForCurrentUser
+        return base.appendingPathComponent("Library/Logs/Morph", isDirectory: true)
+    }
+
+    private static func value(envKey: String, defaultsKey: String, default fallback: String) -> String {
+        if let env = ProcessInfo.processInfo.environment[envKey], !env.isEmpty {
+            return env
+        }
+        if let stored = UserDefaults.standard.string(forKey: defaultsKey), !stored.isEmpty {
+            return stored
+        }
+        return fallback
+    }
+
+    private static func expand(_ path: String) -> URL {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+    }
+}

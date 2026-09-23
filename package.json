@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "format": "prettier --write .",
-    "check": "bun run typecheck && bun run lint && bun test"
+    "check": "bun run typecheck && bun run lint && bun test",
+    "start:all": "bash scripts/start-all.sh"
   },
   "dependencies": {
     "chrono-node": "^2.10.1",

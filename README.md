@@ -1,21 +1,24 @@
 # Morph
 
-**An input that becomes what you mean.** One text box that turns into the right card as you type: an event, a checklist, a timer, a color, a bill split, a poll, a converter and more. Runs fully on this Mac.
+**An input that becomes what you mean.** One text box that turns into the right card as you type: an event, a checklist, a timer, a color, a bill split, a poll, a converter and more. English and German, CHF by default, and it runs fully on this Mac.
 
 ```
-dinner with priya friday 8pm on zoom   →  Event card · Friday · 8 PM · Priya · Video call
-buy milk, eggs, bread and coffee       →  Shopping checklist
-split 2400 between 3                   →  CHF 800 each
-minecraft diamond                      →  #4AEDD9
+dinner with lena friday 8pm on zoom    →  Event card · Friday · 20:00 · Lena · Video call
+morgen um 10 Zahnarzt                  →  Event card · Tomorrow · 10:00
+Milch, Eier, Brot und Kaffee kaufen    →  Shopping checklist
+120 Franken durch 4 teilen             →  CHF 30 each
+remind me at 5pm to call the bank      →  Reminder that alerts at 17:00
 ```
 
-Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) that swaps TypeSafe AI's hosted Jev model for **[Laya](https://huggingface.co/convaiinnovations/laya)** running locally through [`laya-mcp`](../laya-mcp).
+Cards do something once saved: events, reminders and trips go to **Apple Calendar** (.ics), contacts to **Contacts** (.vcf), reminders and timers **alert** when due, every card has **Copy**, and saved cards can land in your **Obsidian** vault.
+
+Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) that swaps TypeSafe AI's hosted Jev model for **[Laya](https://huggingface.co/convaiinnovations/laya)** running locally through [`laya-mcp`](https://github.com/JohanStefanes/laya-mcp).
 
 ## Who decides what
 
 | Part | Decided by | Why |
 | --- | --- | --- |
-| Which card, how complete | Keyword rules (`src/lib/laya/mock.ts`) | Laya picked the right card 7 of 28 times on a 20-way choice; the rules got 23 of 28 |
+| Which card, how complete | Keyword rules (`src/lib/laya/mock.ts`) | On unseen phrasing the rules pick the right card ~88% of the time, Laya ~35% ([eval/](eval/README.md)) |
 | Signals: call type, transport, trip type, expense category, tone, color mood, timer kind, is-question, recurring, options, shopping list, urgency | Laya, unless a keyword matched something specific | Laya got 20 of 26 signal checks right, and fills in where no keyword fires (e.g. `paid netflix 15` → bills) |
 | Dates, amounts, units, math | Deterministic parsers (`src/lib/parse/`) | Models never extract values |
 
@@ -23,16 +26,14 @@ One Laya call answers all 12 signal questions (~130 ms warm on Apple Silicon). I
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.2+ and [`laya-mcp`](../laya-mcp) with its model downloaded.
+Requires [Bun](https://bun.sh) 1.2+ and [`laya-mcp`](https://github.com/JohanStefanes/laya-mcp) next to this folder, with its model downloaded.
 
 ```bash
-# terminal 1: the local model (first load ~30 s)
-cd ../laya-mcp && uv run laya-run serve
-
-# terminal 2: the app
 bun install
-bun dev
+bun run start:all      # Laya + Morph together; Ctrl-C stops both
 ```
+
+Or run them separately: `uv run laya-run serve` in `../laya-mcp`, then `bun dev` here. For a Spotlight-style window on <kbd>⌥ Space</kbd> that starts both for you, build the menu bar app in [`macos/`](macos/README.md).
 
 Open http://localhost:3000 and start typing. Press <kbd>/</kbd> to see every card type. The readout in the bottom-right shows `keywords+laya-multilingual` when Laya is answering and `laya-offline` when it isn't.
 
@@ -41,39 +42,54 @@ Open http://localhost:3000 and start typing. Press <kbd>/</kbd> to see every car
 | `LAYA_URL` | `http://127.0.0.1:8766` | Where `laya-run serve` listens. `off` uses the keyword rules only. |
 | `NEXT_PUBLIC_USE_MOCK` | `false` | `true` forces offline in the browser too. |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Used for Open Graph metadata. |
+| `OBSIDIAN_VAULT` | _(empty)_ | Path to an Obsidian vault. Saved cards are appended to notes in its `Morph/` folder. |
+| `OBSIDIAN_FOLDER` | `Morph` | The folder inside the vault that Morph writes to (it never writes anywhere else). |
+| `OBSIDIAN_AUTOSAVE` | `true` | `false` sends a card only when you click its Obsidian button. |
+
+Put these in `.env.local` (git-ignored).
 
 ## Card types
 
 | Card | Try |
 | --- | --- |
-| Event | `lunch with rahul and anna tomorrow` |
-| Reminder | `remind me to pay rent tomorrow urgent` |
+| Event | `lunch with lena and tom tomorrow`, `Termin beim Coiffeur am Freitag um 14 Uhr` |
+| Reminder | `remind me to pay rent tomorrow urgent`, `erinnere mich morgen um 9 die Miete zu zahlen` |
 | Checklist | `buy milk, eggs, bread and coffee` |
 | Timer | `25 min focus` |
 | Habit | `gym 3x a week` |
 | Color | `#ff6b35`, `tiffany blue`, `minecraft diamond` |
-| Split | `split 2400 between 3` |
-| Expense | `spent 450 on uber` |
+| Split | `split 120 between 4`, `Pizza 64 Franken zu viert teilen` |
+| Expense | `spent 24 on pizza`, `Migros 64.50` |
 | Convert | `5 miles in km`, `72f to c` |
 | Calculate | `18% of 3450` |
-| Trip | `flight to goa next weekend` |
+| Trip | `train to geneva next weekend`, `Flug nach Lissabon nächstes Wochenende` |
 | Poll | `pizza or burgers for friday?` |
-| Contact | `rahul 98200 12345 rahul@mail.com` |
+| Contact | `lena 079 123 45 67 lena@mail.ch` |
 | Bookmark | `https://vercel.com/blog check later` |
 | Countdown | `days until christmas` |
-| Time zone | `3pm pst in ist`, `what time is it in tokyo` |
+| Time zone | `3pm zurich in tokyo`, `wie spät ist es in Sydney` |
 | Random | `roll 2d6`, `flip a coin`, `pick one: tacos, sushi or pizza` |
 | Goal | `read 12 books this year, 4 done` |
 | Note | anything else |
 
-Saved cards live in your browser (`localStorage`) until you delete them. Click one to edit it.
+## What cards do
+
+| Action | Cards | How |
+| --- | --- | --- |
+| Add to Calendar | Event, Reminder (with an alert), Trip, Countdown, Habit (repeats weekly) | Downloads an `.ics` file that Apple Calendar opens |
+| Add to Contacts | Contact | Downloads a `.vcf` file that Contacts opens |
+| Alert when due | Reminder (at its time, 09:00 if only a date), Timer (when it runs out) | Toast in the page, plus a system notification when the tab is in the background. Only while Morph is open; alerts that came due while it was closed show when you reopen it. |
+| Copy | Every card | Checklist as Markdown, colour as hex, the result, the link … |
+| Obsidian | Every saved card, with `OBSIDIAN_VAULT` set | Expenses → `Morph/Finance/2026-09.md` (a table), contacts → `Morph/Contacts/<name>.md`, everything else → `Morph/Daily/2026-09-23.md` (reminders as Tasks-plugin checkboxes with a 📅 due date) |
+
+The actions sit in the card's footer and appear on a saved row when you hover it. Saved cards live in your browser (`localStorage`) until you delete them; click one to edit it. The saved list has search, an **expense summary** (per month and category), and **export/import** as JSON.
 
 ### Keyboard
 
 | Key | Action |
 | --- | --- |
 | <kbd>Enter</kbd> | Save the card |
-| <kbd>Esc</kbd> | Clear (or cancel an edit) |
+| <kbd>Esc</kbd> | Clear (or cancel an edit); in the menu bar app, Esc on an empty box closes the window |
 | <kbd>Tab</kbd> | Keep a faint preview |
 | <kbd>←</kbd> <kbd>→</kbd> | Choose between "Did you mean" chips |
 | <kbd>/</kbd> | Open every card type |
@@ -83,8 +99,6 @@ URL flags: `?debug=1` shows every probability; `?demo=1&loop=1` plays a scripted
 ## How it works
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Keystroke, debounced hook, server route, classifier, decide, gate signals, parse, card" width="820"></p>
-
-The diagrams are from Shapeshift and still say "Jev"; read it as "keywords + Laya".
 
 Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. A card only changes when a challenger wins twice in a row (or is very sure), and signal badges use an on/off hysteresis band.
 
@@ -100,7 +114,12 @@ The diagrams are Excalidraw files — open any `docs/diagrams/*.excalidraw` at [
 | `src/lib/laya/mock.ts` | Keyword classifier: picks the card, and is the offline fallback |
 | `src/lib/parse/` | One deterministic parser per card type |
 | `src/lib/decide.ts`, `src/lib/signals.ts` | The calm-UI state machine |
-| `src/components/morph/` | Shell, chips, palette, saved list, HUD |
+| `src/components/morph/` | Shell, chips, palette, saved list, card actions, expense summary, HUD |
+| `src/lib/actions/` | `.ics` / `.vcf` builders and what Copy puts on the clipboard |
+| `src/lib/alerts.ts` | When reminders and timers are due, and the notifications |
+| `src/lib/obsidian.ts`, `src/app/api/obsidian/` | Where a saved card goes in the vault, and the route that appends it |
+| `eval/` | Labelled inputs and the script that measures the keyword rules against Laya |
+| `macos/` | The menu bar app: ⌥ Space panel, starts Laya and Morph |
 
 ### Adding a card type
 
@@ -116,7 +135,8 @@ TypeScript will point at anything you missed.
 
 ```bash
 bun run check    # typecheck + lint + tests
-bun test         # parser, decision, signal and classifier tests
+bun test         # parsers (English + German), actions, alerts, Obsidian route, classifier
+bun eval/laya-intent.ts   # keyword rules vs Laya on the labelled sets (needs laya-run serve)
 bun run build
 ```
 
