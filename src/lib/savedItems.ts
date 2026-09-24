@@ -13,6 +13,8 @@ export const savedItemSchema = z.object({
   firedAt: z.number().nullish(),
   /** Expense category as classified when saved; the text alone doesn't carry it. */
   category: z.string().nullish(),
+  /** When the card was written to Apple Reminders, which then does the alerting. */
+  remindersAt: z.number().nullish(),
   /** When the card was written to the Obsidian vault. */
   obsidianAt: z.number().nullish(),
 });

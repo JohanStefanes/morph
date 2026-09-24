@@ -20,6 +20,13 @@ terminal windows.
 - In the panel, <kbd>Esc</kbd> on an empty input closes it.
 - Reminders and timers from Morph arrive as native macOS notifications (the page keeps running
   while the panel is hidden). macOS asks for permission the first time.
+- Saved event cards go into the Mac's calendar (the Outlook/Exchange one by default), so they
+  sync to Outlook and to any phone with that account.
+- Saved reminder cards go into Apple Reminders, and checklists go into a Reminders list named
+  "Morph", one reminder per item. With Reminders on in iCloud, they show up on your iPhone and
+  it alerts you there, even when the Mac is asleep. Editing a card updates its reminders (items
+  you already checked off stay checked); deleting it removes them. A reminder in Reminders
+  alerts from there, so Morph doesn't post a second notification for it.
 - Global hotkey **⌥Space** toggles a floating panel with a `WKWebView` loading
   `MORPH_URL` (default `http://localhost:3000`). If ⌥Space can't be
   registered (rare conflict), it falls back to **⌃⌥Space** — the menu shows
@@ -59,6 +66,11 @@ the underscores, e.g. `MorphURL`):
 | `LAYA_MCP_DIR` | `~/Documents/dev/Johan/laya-mcp` |
 | `MORPH_PORT` | `3000` |
 | `LAYA_PORT` | `8766` (passed to Morph as `LAYA_URL`) |
+| `MORPH_CALENDAR` (`CalendarName`) | first Outlook (Exchange) calendar |
+| `MORPH_REMINDERS_LIST` (`RemindersList`) | the default Reminders list |
+| `MORPH_CHECKLIST_LIST` (`ChecklistList`) | `Morph` (created if missing) |
+
+For example: `defaults write ch.johanstefanes.morph ChecklistList "Einkaufen"`.
 
 ## Logs
 

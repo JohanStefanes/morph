@@ -10,7 +10,7 @@ Milch, Eier, Brot und Kaffee kaufen    →  Shopping checklist
 remind me at 5pm to call the bank      →  Reminder that alerts at 17:00
 ```
 
-Cards do something once saved: events, reminders and trips go to **Apple Calendar** (.ics), contacts to **Contacts** (.vcf), reminders and timers **alert** when due, every card has **Copy**, and saved cards can land in your **Obsidian** vault.
+Cards do something once saved: events, reminders and trips go to **Apple Calendar** (.ics), reminders and checklists go to **Apple Reminders** and your iPhone (in the Mac app), contacts to **Contacts** (.vcf), reminders and timers **alert** when due, every card has **Copy**, and saved cards can land in your **Obsidian** vault.
 
 Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) that swaps TypeSafe AI's hosted Jev model for **[Laya](https://huggingface.co/convaiinnovations/laya)** running locally through [`laya-mcp`](https://github.com/JohanStefanes/laya-mcp).
 
@@ -77,6 +77,7 @@ Put these in `.env.local` (git-ignored).
 | Action | Cards | How |
 | --- | --- | --- |
 | Add to Calendar | Event, Reminder (with an alert), Trip, Countdown, Habit (repeats weekly) | Downloads an `.ics` file that Apple Calendar opens |
+| Reminders (Mac app) | Reminder, Checklist (one reminder per item) | Saved straight into Apple Reminders, which syncs to your iPhone through iCloud. See [macos/](macos/README.md#settings) for which lists. |
 | Add to Contacts | Contact | Downloads a `.vcf` file that Contacts opens |
 | Alert when due | Reminder (at its time, 09:00 if only a date), Timer (when it runs out) | Toast in the page, plus a system notification when the tab is in the background. In the menu bar app, a native macOS notification, even with the panel hidden. Only while Morph runs; alerts that came due while it was closed show when you reopen it. |
 | Copy | Every card | Checklist as Markdown, colour as hex, the result, the link … |

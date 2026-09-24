@@ -5,6 +5,7 @@ import path from "node:path";
 import { calendarEventFor, contactFor, copyTextFor } from "@/lib/actions";
 import { buildIcs, fold } from "@/lib/actions/ics";
 import { buildVcf } from "@/lib/actions/vcf";
+import { remindersFor } from "@/lib/actions/nativeCalendar";
 import { dueAtFor } from "@/lib/alerts";
 import { obsidianEntryFor } from "@/lib/obsidian";
 import { parseFor } from "@/lib/parse";
@@ -141,5 +142,38 @@ describe("obsidian route", () => {
     expect((await post({ file: "../escape.md", header: "", content: "x" })).status).toBe(400);
     expect((await post({ file: "/etc/passwd.md", header: "", content: "x" })).status).toBe(400);
     expect((await post({ file: "Daily/x.sh", header: "", content: "x" })).status).toBe(400);
+  });
+});
+
+describe("remindersFor", () => {
+  const item = (intent: SavedItem["intent"], text: string): SavedItem => ({
+    id: 1,
+    intent,
+    text,
+    summary: text,
+    createdAt: new Date(2026, 8, 24, 12).getTime(),
+  });
+
+  test("a reminder with a time is one timed reminder", () => {
+    const r = remindersFor(item("reminder", "remind me tomorrow at 5pm to call the bank"));
+    expect(r?.kind).toBe("reminder");
+    expect(r?.items).toHaveLength(1);
+    expect(r?.items[0].hasTime).toBe(true);
+    expect(new Date(r!.items[0].due!).getHours()).toBe(17);
+  });
+
+  test("a reminder without a date is still added, undated", () => {
+    const r = remindersFor(item("reminder", "remind me to water the plants"));
+    expect(r?.items[0].due).toBeNull();
+  });
+
+  test("a checklist is one reminder per item", () => {
+    const r = remindersFor(item("todo", "Milch, Eier, Brot und Kaffee kaufen"));
+    expect(r?.kind).toBe("checklist");
+    expect(r?.items.map((x) => x.title)).toHaveLength(4);
+  });
+
+  test("other cards don't go to Reminders", () => {
+    expect(remindersFor(item("event", "dinner friday 8pm"))).toBeNull();
   });
 });

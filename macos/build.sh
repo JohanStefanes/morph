@@ -53,6 +53,10 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>Morph adds the events you type to your calendar, so they sync to Outlook.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>Morph adds the events you type to your calendar, so they sync to Outlook.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Morph adds your reminders and checklists to Reminders, so they reach your iPhone.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Morph adds your reminders and checklists to Reminders, so they reach your iPhone.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

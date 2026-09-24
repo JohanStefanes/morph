@@ -42,7 +42,8 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         let config = WKWebViewConfiguration()
         // Integration hook: the web app calls `window.webkit.messageHandlers.morph.postMessage(…)`
         // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
-        // `morphCalendar` answers {action: "save", event}, {action: "remove", uid} and {action: "busy", start, end}.
+        // `morphCalendar` answers {action: "save", event}, {action: "remove", uid} and {action: "busy", start, end}
+        // (CalendarSync), and {action: "saveReminders", uid, kind, items} / {action: "removeReminders", uid} (RemindersSync).
         let contentController = WKUserContentController()
         config.userContentController = contentController
         webView = WKWebView(frame: NSRect(origin: .zero, size: Self.panelSize), configuration: config)
@@ -231,6 +232,16 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
                 return (["events": CalendarSync.busy(body)], nil)
             case "remove":
                 try CalendarSync.remove(uid: body["uid"] as? String ?? "")
+                return (["ok": true], nil)
+            case "saveReminders":
+                let list = try await RemindersSync.save(
+                    uid: body["uid"] as? String ?? "",
+                    kind: body["kind"] as? String ?? "reminder",
+                    items: body["items"] as? [[String: Any]] ?? []
+                )
+                return (["list": list], nil)
+            case "removeReminders":
+                try RemindersSync.remove(uid: body["uid"] as? String ?? "")
                 return (["ok": true], nil)
             default:
                 return (nil, "Unknown action")

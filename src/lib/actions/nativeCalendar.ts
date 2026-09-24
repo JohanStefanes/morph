@@ -6,7 +6,7 @@ import type { IcsEvent } from "./ics";
 
 /**
  * The Morph menu bar app (macos/) writes events straight into the Mac's calendar, which
- * syncs them to Outlook. In a normal browser there's no bridge and the .ics download is used.
+ * syncs them to Outlook, and reminders and checklists into Reminders, which syncs to the iPhone. In a normal browser there's no bridge and the .ics download is used.
  */
 type Bridge = { postMessage: (message: unknown) => Promise<unknown> };
 
@@ -48,6 +48,41 @@ export async function syncItemToCalendar(item: SavedItem): Promise<string | null
 }
 
 export const removeItemFromCalendar = (item: SavedItem) => removeFromCalendar(uidFor(item));
+
+type ReminderItem = { title: string; due: string | null; hasTime: boolean };
+
+/**
+ * What a card puts in Apple Reminders (which syncs to the iPhone): a reminder card is one
+ * reminder, a checklist is one per item. Null for cards that don't belong there.
+ */
+export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist"; items: ReminderItem[] } | null {
+  if (item.intent === "reminder") {
+    const d = parseFor("reminder", item.text, { ref: new Date(item.createdAt) });
+    return { kind: "reminder", items: [{ title: d.task || "Reminder", due: d.when?.toISOString() ?? null, hasTime: d.hasTime }] };
+  }
+  if (item.intent === "todo") {
+    const d = parseFor("todo", item.text);
+    return d.items.length ? { kind: "checklist", items: d.items.map((title) => ({ title, due: null, hasTime: false })) } : null;
+  }
+  return null;
+}
+
+/** Saved reminders and checklists go to Reminders; an item that stopped being one leaves it. */
+export async function syncItemToReminders(item: SavedItem): Promise<string | null> {
+  const b = bridge();
+  if (!b) return null;
+  const reminders = remindersFor(item);
+  if (!reminders) {
+    await b.postMessage({ action: "removeReminders", uid: uidFor(item) });
+    return null;
+  }
+  const reply = (await b.postMessage({ action: "saveReminders", uid: uidFor(item), ...reminders })) as { list: string };
+  return reply.list;
+}
+
+export const removeItemFromReminders = async (item: SavedItem) => {
+  await bridge()?.postMessage({ action: "removeReminders", uid: uidFor(item) });
+};
 
 export type BusyEvent = { title: string; start: Date; end: Date };
 

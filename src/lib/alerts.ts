@@ -66,7 +66,8 @@ export function sendAlert(title: string, body: string) {
 
 function fire(item: SavedItem, now: number) {
   const late = now - (item.dueAt ?? now);
-  if (late < STALE_MS) sendAlert(item.intent === "timer" ? "Timer done" : "Reminder", item.summary);
+  // A reminder that's in Apple Reminders alerts from there (Mac and iPhone), not twice.
+  if (late < STALE_MS && !item.remindersAt) sendAlert(item.intent === "timer" ? "Timer done" : "Reminder", item.summary);
   savedItems.update((list) => list.map((x) => (x.id === item.id ? { ...x, firedAt: now } : x)));
 }
 

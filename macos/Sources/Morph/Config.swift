@@ -22,6 +22,17 @@ enum Config {
         return name.isEmpty ? nil : name
     }
 
+    /// The Reminders list for reminder cards, by name; nil uses the default list.
+    static var remindersList: String? {
+        let name = value(envKey: "MORPH_REMINDERS_LIST", defaultsKey: "RemindersList", default: "")
+        return name.isEmpty ? nil : name
+    }
+
+    /// The Reminders list checklist items go to; Morph creates it if it doesn't exist.
+    static var checklistList: String {
+        value(envKey: "MORPH_CHECKLIST_LIST", defaultsKey: "ChecklistList", default: "Morph")
+    }
+
     static var layaPort: UInt16 { port(envKey: "LAYA_PORT", defaultsKey: "LayaPort", default: 8766) }
     static var morphPort: UInt16 { port(envKey: "MORPH_PORT", defaultsKey: "MorphPort", default: 3000) }
 

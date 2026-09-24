@@ -26,7 +26,7 @@ import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
 import { dueAtFor, ensurePermission, useAlerts } from "@/lib/alerts";
 import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
-import { removeItemFromCalendar, syncItemToCalendar } from "@/lib/actions/nativeCalendar";
+import { removeItemFromCalendar, removeItemFromReminders, syncItemToCalendar, syncItemToReminders } from "@/lib/actions/nativeCalendar";
 
 const subscribeNoop = () => () => {};
 
@@ -178,6 +178,15 @@ export function Morph() {
         (calendar) => calendar && notify(calendar, { lead: "Added to" }),
         (e: Error) => notify(e.message, { lead: "Calendar" }),
       );
+      // Reminders and checklists go to Apple Reminders (and from there to the iPhone).
+      syncItemToReminders(saved).then(
+        (list) => {
+          if (!list) return;
+          notify(list, { lead: "Added to" });
+          savedItems.update((items) => items.map((x) => (x.id === saved.id ? { ...x, remindersAt: Date.now() } : x)));
+        },
+        (e: Error) => notify(e.message, { lead: "Reminders" }),
+      );
     }
     setFlyingId(editingId ?? draftId);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.
@@ -211,7 +220,10 @@ export function Morph() {
   const remove = (item: SavedItem) => {
     const index = savedItems.getSnapshot().findIndex((x) => x.id === item.id);
     savedItems.update((list) => list.filter((x) => x.id !== item.id));
-    if (!flags.demo) removeItemFromCalendar(item).catch(() => {});
+    if (!flags.demo) {
+      removeItemFromCalendar(item).catch(() => {});
+      removeItemFromReminders(item).catch(() => {});
+    }
     setAnnouncement(`Deleted ${registry[item.intent].label.toLowerCase()}: ${item.summary}`);
     notify(item.summary, {
       lead: "Deleted",
@@ -223,7 +235,10 @@ export function Morph() {
             if (list.some((x) => x.id === item.id)) return list;
             const next = [...list];
             next.splice(Math.min(index, next.length), 0, item);
-            if (!flags.demo) syncItemToCalendar(item).catch(() => {});
+            if (!flags.demo) {
+              syncItemToCalendar(item).catch(() => {});
+              syncItemToReminders(item).catch(() => {});
+            }
             return next;
           }),
       },
