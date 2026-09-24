@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { calendarEventFor, contactFor, copyTextFor } from "@/lib/actions";
 import { copyText, downloadText, fileName } from "@/lib/actions/download";
 import { buildIcs } from "@/lib/actions/ics";
+import { hasNativeCalendar, saveToCalendar } from "@/lib/actions/nativeCalendar";
 import { buildVcf } from "@/lib/actions/vcf";
 import type { CardIntent } from "@/lib/laya/types";
 import { notify } from "@/lib/notify";
@@ -46,7 +47,14 @@ export function CardActions<K extends CardIntent>({ intent, data, summary, uid, 
       {event && (
         <Action
           label={intent === "reminder" ? "Add to Calendar with an alert" : "Add to Calendar"}
-          onClick={() => downloadText(fileName(event.title, "ics"), "text/calendar", buildIcs(event))}
+          onClick={() =>
+            hasNativeCalendar()
+              ? saveToCalendar(event).then(
+                  (calendar) => notify(calendar, { lead: "Added to" }),
+                  (e: Error) => notify(e.message, { lead: "Calendar" }),
+                )
+              : downloadText(fileName(event.title, "ics"), "text/calendar", buildIcs(event))
+          }
         >
           <CalendarPlus />
         </Action>

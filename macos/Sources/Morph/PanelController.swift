@@ -1,10 +1,36 @@
 import AppKit
 import WebKit
 
+/// Borderless windows can't become key by default, so they never receive keystrokes.
+/// This opts in, so typing goes into the panel's text box.
+final class KeyablePanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    /// A non-activating panel doesn't reliably reach the main menu, so the standard edit
+    /// shortcuts are sent straight to the focused view (the web view's text box).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let action: Selector?
+        switch (flags, key) {
+        case ([.command], "a"): action = #selector(NSText.selectAll(_:))
+        case ([.command], "c"): action = #selector(NSText.copy(_:))
+        case ([.command], "v"): action = #selector(NSText.paste(_:))
+        case ([.command], "x"): action = #selector(NSText.cut(_:))
+        case ([.command], "z"): action = Selector(("undo:"))
+        case ([.command, .shift], "z"): action = Selector(("redo:"))
+        default: action = nil
+        }
+        if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// A borderless, floating Spotlight-style panel hosting the Morph web app.
 @MainActor
-final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler {
-    private let panel: NSPanel
+final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
+    private let panel: KeyablePanel
     private let webView: WKWebView
     private let statusLabel: NSTextField
     private var retryTimer: Timer?
@@ -16,6 +42,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         let config = WKWebViewConfiguration()
         // Integration hook: the web app calls `window.webkit.messageHandlers.morph.postMessage(…)`
         // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
+        // `morphCalendar` answers: {action: "save", event} or {action: "remove", uid} (see CalendarSync).
         let contentController = WKUserContentController()
         config.userContentController = contentController
         webView = WKWebView(frame: NSRect(origin: .zero, size: Self.panelSize), configuration: config)
@@ -28,7 +55,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         statusLabel.alignment = .center
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        panel = NSPanel(
+        panel = KeyablePanel(
             contentRect: NSRect(origin: .zero, size: Self.panelSize),
             styleMask: [.borderless, .fullSizeContentView, .nonactivatingPanel],
             backing: .buffered,
@@ -39,6 +66,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
 
         webView.navigationDelegate = self
         contentController.add(self, name: "morph")
+        contentController.addScriptMessageHandler(self, contentWorld: .page, name: "morphCalendar")
 
         configurePanel()
         layoutContent()
@@ -96,8 +124,10 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     func show() {
         positionOnActiveScreen()
         loadIfNeeded()
-        panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        // Keyboard focus to the web view, then to the page's text box.
+        panel.makeFirstResponder(webView)
         focusInput()
     }
 
@@ -121,7 +151,9 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     private func focusInput() {
         guard hasLoadedOnce else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            self?.webView.evaluateJavaScript("document.querySelector('input')?.focus();")
+            guard let self, self.panel.isVisible else { return }
+            self.panel.makeFirstResponder(self.webView)
+            self.webView.evaluateJavaScript("document.querySelector('input')?.focus();")
         }
     }
 
@@ -183,6 +215,26 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         } else if let body = message.body as? [String: Any], body["type"] as? String == "notify" {
             // {type: "notify", title, body}: a reminder or timer came due in the page.
             Notifier.post(title: body["title"] as? String ?? "Morph", body: body["body"] as? String ?? "")
+        }
+    }
+
+    // MARK: - WKScriptMessageHandlerWithReply
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
+        guard let body = message.body as? [String: Any] else { return (nil, "Unexpected message") }
+        do {
+            switch body["action"] as? String {
+            case "save":
+                let calendar = try await CalendarSync.save(body["event"] as? [String: Any] ?? [:])
+                return (["calendar": calendar], nil)
+            case "remove":
+                try CalendarSync.remove(uid: body["uid"] as? String ?? "")
+                return (["ok": true], nil)
+            default:
+                return (nil, "Unknown action")
+            }
+        } catch {
+            return (nil, error.localizedDescription)
         }
     }
 }

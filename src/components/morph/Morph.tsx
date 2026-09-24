@@ -26,6 +26,7 @@ import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
 import { dueAtFor, ensurePermission, useAlerts } from "@/lib/alerts";
 import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
+import { removeItemFromCalendar, syncItemToCalendar } from "@/lib/actions/nativeCalendar";
 
 const subscribeNoop = () => () => {};
 
@@ -171,6 +172,13 @@ export function Morph() {
     if (obsidian.enabled && obsidian.autosave && !flags.demo && !saved.obsidianAt) {
       sendToObsidian(saved, registry[target].label).catch((e: Error) => notify(e.message, { lead: "Obsidian" }));
     }
+    // In the Mac app, events go straight to the calendar (and from there to Outlook).
+    if (!flags.demo) {
+      syncItemToCalendar(saved).then(
+        (calendar) => calendar && notify(calendar, { lead: "Added to" }),
+        (e: Error) => notify(e.message, { lead: "Calendar" }),
+      );
+    }
     setFlyingId(editingId ?? draftId);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -203,6 +211,7 @@ export function Morph() {
   const remove = (item: SavedItem) => {
     const index = savedItems.getSnapshot().findIndex((x) => x.id === item.id);
     savedItems.update((list) => list.filter((x) => x.id !== item.id));
+    if (!flags.demo) removeItemFromCalendar(item).catch(() => {});
     setAnnouncement(`Deleted ${registry[item.intent].label.toLowerCase()}: ${item.summary}`);
     notify(item.summary, {
       lead: "Deleted",
@@ -214,6 +223,7 @@ export function Morph() {
             if (list.some((x) => x.id === item.id)) return list;
             const next = [...list];
             next.splice(Math.min(index, next.length), 0, item);
+            if (!flags.demo) syncItemToCalendar(item).catch(() => {});
             return next;
           }),
       },

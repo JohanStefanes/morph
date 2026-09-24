@@ -16,6 +16,12 @@ enum Config {
         expand(value(envKey: "MORPH_DIR", defaultsKey: "MorphDir", default: "~/Documents/dev/Johan/morph"))
     }
 
+    /// The calendar Morph writes events to, by name; nil picks the first Outlook (Exchange) calendar.
+    static var calendarName: String? {
+        let name = value(envKey: "MORPH_CALENDAR", defaultsKey: "CalendarName", default: "")
+        return name.isEmpty ? nil : name
+    }
+
     static var layaPort: UInt16 { port(envKey: "LAYA_PORT", defaultsKey: "LayaPort", default: 8766) }
     static var morphPort: UInt16 { port(envKey: "MORPH_PORT", defaultsKey: "MorphPort", default: 3000) }
 

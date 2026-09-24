@@ -67,16 +67,16 @@
   --secondary-foreground: #1a1a19;
   --muted: #f4f4f2;
   --muted-foreground: #706e68; /* was #8f8d86 (3.0–3.3:1); now ≥4.6:1 on card, page and secondary */
-  --accent: #eef1fd;
-  --accent-foreground: #3b5bdb;
+  --accent: #f4f4f2;
+  --accent-foreground: #1a1a19;
   --destructive: #e03131;
 
   --border: #e8e7e4;
   --input: #e8e7e4;
-  --ring: #3b5bdb;
+  --ring: #57564f;
 
-  --brand: #3b5bdb;
-  --brand-soft: #eef1fd;
+  --brand: #1a1a19;
+  --brand-soft: #e8e7e4;
   --ink-2: #57564f;
   --line-strong: #d6d4cf;
   --positive: #2f9e44;
@@ -140,7 +140,7 @@
     transition-duration: 150ms;
     transition-timing-function: var(--ease-out);
   }
-  /* One verified focus indicator for every shadcn control: brand at 5.7:1 on card and page */
+  /* One verified focus indicator for every shadcn control: ink at 7:1 on card and page */
   [data-slot]:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
