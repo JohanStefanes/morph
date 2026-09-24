@@ -5,6 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelController: PanelController?
     private var statusMenu: StatusMenu?
     private var hotKey: HotKey?
+    private var shortcutServer: ShortcutServer?
+    private var inbox: Inbox?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -24,6 +26,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Services.shared.startAll()
         CalendarSync.logCalendars("launch")
+
+        // Load the page right away (it retries until Morph is up), so reminders alert and the
+        // iPhone Shortcut works without opening the panel first.
+        panel.loadIfNeeded()
+        let inbox = Inbox { [weak panel] text, writtenAt in
+            guard let panel else { return [:] }
+            return try await panel.ingest(text, writtenAt: writtenAt)
+        }
+        inbox.start()
+        self.inbox = inbox
+        let server = ShortcutServer { [weak inbox] text in
+            guard let inbox else { return [:] }
+            return try await inbox.direct(text)
+        }
+        server.start()
+        shortcutServer = server
     }
 
     /// A menu bar app has no menus by default, and AppKit routes ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z through
@@ -55,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        shortcutServer?.stop()
         Services.shared.stopAll()
     }
 

@@ -163,7 +163,27 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
 
     // MARK: - Loading with a native "starting" state
 
-    private func loadIfNeeded() {
+    /// Saves `text` as a card through the page (see `ingest` in Morph.tsx), loading it first
+    /// if it hasn't loaded yet. For the iPhone Shortcut.
+    func ingest(_ text: String, writtenAt: Date? = nil) async throws -> [String: Any] {
+        loadIfNeeded()
+        for _ in 0..<60 where !hasLoadedOnce {
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        guard hasLoadedOnce else { throw ShortcutError(message: "Morph is still starting. Try again in a moment.") }
+        let script = "if (!window.morphIngest) throw new Error('the page is still starting'); return await window.morphIngest(text, writtenAt ?? undefined);"
+        let arguments: [String: Any] = ["text": text, "writtenAt": writtenAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()]
+        let result = try await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: .page)
+        return result as? [String: Any] ?? [:]
+    }
+
+    struct ShortcutError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Loads the page without showing the panel, so alerts and the Shortcut work from launch.
+    func loadIfNeeded() {
         guard !hasLoadedOnce else { return }
         attemptLoad()
     }

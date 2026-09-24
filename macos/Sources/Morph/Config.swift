@@ -33,7 +33,14 @@ enum Config {
         value(envKey: "MORPH_CHECKLIST_LIST", defaultsKey: "ChecklistList", default: "Morph")
     }
 
+    /// The Reminders list the iPhone Shortcut drops text into; Morph files and empties it.
+    static var inboxList: String {
+        value(envKey: "MORPH_INBOX_LIST", defaultsKey: "InboxList", default: "Morph Inbox")
+    }
+
     static var layaPort: UInt16 { port(envKey: "LAYA_PORT", defaultsKey: "LayaPort", default: 8766) }
+    /// Where the iPhone Shortcut reaches the Mac app (ShortcutServer).
+    static var shortcutPort: UInt16 { port(envKey: "MORPH_SHORTCUT_PORT", defaultsKey: "ShortcutPort", default: 3939) }
     static var morphPort: UInt16 { port(envKey: "MORPH_PORT", defaultsKey: "MorphPort", default: 3000) }
 
     private static func port(envKey: String, defaultsKey: String, default fallback: UInt16) -> UInt16 {

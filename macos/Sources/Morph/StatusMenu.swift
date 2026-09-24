@@ -61,6 +61,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         openLogs.target = self
         menu.addItem(openLogs)
 
+        let shortcut = NSMenuItem(title: "iPhone Shortcut\u{2026}", action: #selector(showShortcutSetup), keyEquivalent: "")
+        shortcut.target = self
+        menu.addItem(shortcut)
+
         menu.addItem(.separator())
 
         launchAtLoginItem.target = self
@@ -108,6 +112,32 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     @objc private func openInBrowser() {
         NSWorkspace.shared.open(Config.morphURL)
+    }
+
+    /// The address and key the iPhone Shortcut needs; "Copy Key" puts the key on the clipboard,
+    /// which reaches the iPhone through Universal Clipboard.
+    @objc private func showShortcutSetup() {
+        let alert = NSAlert()
+        alert.messageText = "iPhone Shortcut"
+        alert.informativeText = """
+        The Shortcut sends text to this Mac, and Morph saves it like something you typed. \
+        Your iPhone needs to be on the same Wi-Fi, and this Mac needs to be awake.
+
+        Address: \(ShortcutServer.address)
+        Key: \(ShortcutServer.key)
+        """
+        alert.addButton(withTitle: "Copy Key")
+        alert.addButton(withTitle: "Copy Address")
+        alert.addButton(withTitle: "Done")
+        NSApp.activate(ignoringOtherApps: true)
+        let value: String
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: value = ShortcutServer.key
+        case .alertSecondButtonReturn: value = ShortcutServer.address
+        default: return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
     }
 
     @objc private func openLogsFolder() {

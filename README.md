@@ -33,7 +33,7 @@ bun install
 bun run start:all      # Laya + Morph together; Ctrl-C stops both
 ```
 
-Or run them separately: `uv run laya-run serve` in `../laya-mcp`, then `bun dev` here. For a Spotlight-style window on <kbd>⌥ Space</kbd> that starts both for you, build the menu bar app in [`macos/`](macos/README.md).
+Or run them separately: `uv run laya-run serve` in `../laya-mcp`, then `bun dev` here. For a Spotlight-style window on <kbd>⌥ Space</kbd> that starts both for you, build the menu bar app in [`macos/`](macos/README.md). It also takes text from your iPhone through a Shortcut ([setup](macos/README.md#iphone-shortcut)).
 
 Open http://localhost:3000 and start typing. Press <kbd>/</kbd> to see every card type. The readout in the bottom-right shows `keywords+laya-multilingual` when Laya is answering and `laya-offline` when it isn't.
 

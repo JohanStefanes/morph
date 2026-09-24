@@ -4,8 +4,8 @@ import { AnimatePresence, motion, MotionConfig, useReducedMotion, useSpring } fr
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "@/components/intents/registry";
 import { useDemoScript } from "@/hooks/useDemoScript";
-import { useIntent } from "@/hooks/useIntent";
-import { activeIntent, type DecideMemory, decide, force, initialMemory, promote } from "@/lib/decide";
+import { classify, useIntent } from "@/hooks/useIntent";
+import { activeIntent, type DecideMemory, decide, force, initialMemory, promote, rawState } from "@/lib/decide";
 import type { CardIntent, IntentResult } from "@/lib/laya/types";
 import { spring, tween } from "@/lib/motion";
 import { parseFor, parsers } from "@/lib/parse";
@@ -49,14 +49,73 @@ function useSearchFlags() {
 }
 
 /** Everything about the current card that isn't the typed data itself. */
-function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSignals) {
-  const data = parseFor(intent, text, { colorMood: signals.colorMood });
+function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSignals, ref?: Date) {
+  const data = parseFor(intent, text, { colorMood: signals.colorMood, ref });
   const def = registry[intent];
   return {
     edge: def.edge?.(signals, data) ?? null,
     summary: def.summary(data),
     completeness: parsers[intent].complete(data),
   };
+}
+
+/**
+ * Where a saved card goes besides the list: the Obsidian vault (when autosaving), and in the
+ * Mac app the calendar (events, on to Outlook) and Reminders (reminders and checklists, on to
+ * the iPhone). Resolves to where it went, e.g. ["Calendar (Outlook)"].
+ */
+async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]> {
+  const obsidian =
+    toObsidian && !saved.obsidianAt
+      ? sendToObsidian(saved, registry[saved.intent].label).then(
+          () => "Obsidian",
+          (e: Error) => void notify(e.message, { lead: "Obsidian" }),
+        )
+      : null;
+  const calendar = syncItemToCalendar(saved).then(
+    (name) => (name ? (notify(name, { lead: "Added to" }), name) : null),
+    (e: Error) => void notify(e.message, { lead: "Calendar" }),
+  );
+  const reminders = syncItemToReminders(saved).then(
+    (list) => {
+      if (!list) return null;
+      notify(list, { lead: "Added to" });
+      // Reminders alerts from now on, so the page doesn't alert a second time.
+      savedItems.update((items) => items.map((x) => (x.id === saved.id ? { ...x, remindersAt: Date.now() } : x)));
+      return list;
+    },
+    (e: Error) => void notify(e.message, { lead: "Reminders" }),
+  );
+  const places = await Promise.all([obsidian, calendar, reminders]);
+  return places.filter((x): x is string => typeof x === "string");
+}
+
+/**
+ * Saves `text` as the card Morph would pick for it, without the UI: what the iPhone Shortcut
+ * sends through the Mac app (macos/ShortcutServer), directly or via the Reminders inbox. An
+ * unclear text becomes a note. `writtenAt` is when it was written (ms), so "in 2 hours" typed
+ * offline counts from then, not from when the Mac got it.
+ */
+async function ingest(text: string, toObsidian: boolean, writtenAt = Date.now()) {
+  const result = await classify(text, new AbortController().signal);
+  const ui = rawState(result);
+  const intent: CardIntent = ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[0] : "note";
+  const gated = gateSignals(neutralGated, result, registry[intent].signals);
+  const ref = new Date(writtenAt);
+  const { summary } = derive(intent, text, gated, ref);
+  const saved: SavedItem = {
+    id: newId(),
+    intent,
+    summary,
+    text,
+    createdAt: writtenAt,
+    dueAt: dueAtFor(intent, parseFor(intent, text, { ref }), writtenAt),
+    firedAt: null,
+    category: intent === "expense" ? (gated.expenseCategory ?? "other") : null,
+  };
+  savedItems.update((list) => [saved, ...list]);
+  const savedTo = await sendOut(saved, toObsidian);
+  return { card: registry[intent].label, summary, savedTo };
 }
 
 function IntentCard<K extends CardIntent>(props: {
@@ -99,6 +158,17 @@ export function Morph() {
   // A category picked on the expense card (the text doesn't carry it); cleared with the draft.
   const [pickedCategory, setPickedCategory] = useState<string | null>(null);
   useAlerts(saved, !flags.demo);
+
+  // The Mac app calls this for text from the iPhone Shortcut.
+  const toObsidian = Boolean(obsidian.enabled && obsidian.autosave);
+  useEffect(() => {
+    if (flags.demo) return;
+    const w = window as unknown as { morphIngest?: (text: string, writtenAt?: number) => ReturnType<typeof ingest> };
+    w.morphIngest = (t: string, writtenAt?: number) => ingest(t, toObsidian, writtenAt);
+    return () => {
+      delete w.morphIngest;
+    };
+  }, [flags.demo, toObsidian]);
 
   // Fold each new result into the calm UI state (decide + signal gating).
   if (seen !== result) {
@@ -169,25 +239,7 @@ export function Morph() {
       savedItems.update((list) => (flags.demo ? [saved, ...list].slice(0, 9) : [saved, ...list])); // demo list is in-memory
       setAnnouncement(`Added ${registry[target].label.toLowerCase()}: ${summary}`);
     }
-    if (obsidian.enabled && obsidian.autosave && !flags.demo && !saved.obsidianAt) {
-      sendToObsidian(saved, registry[target].label).catch((e: Error) => notify(e.message, { lead: "Obsidian" }));
-    }
-    // In the Mac app, events go straight to the calendar (and from there to Outlook).
-    if (!flags.demo) {
-      syncItemToCalendar(saved).then(
-        (calendar) => calendar && notify(calendar, { lead: "Added to" }),
-        (e: Error) => notify(e.message, { lead: "Calendar" }),
-      );
-      // Reminders and checklists go to Apple Reminders (and from there to the iPhone).
-      syncItemToReminders(saved).then(
-        (list) => {
-          if (!list) return;
-          notify(list, { lead: "Added to" });
-          savedItems.update((items) => items.map((x) => (x.id === saved.id ? { ...x, remindersAt: Date.now() } : x)));
-        },
-        (e: Error) => notify(e.message, { lead: "Reminders" }),
-      );
-    }
+    if (!flags.demo) void sendOut(saved, toObsidian);
     setFlyingId(editingId ?? draftId);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.
     requestAnimationFrame(() => inputRef.current?.focus());
@@ -235,10 +287,7 @@ export function Morph() {
             if (list.some((x) => x.id === item.id)) return list;
             const next = [...list];
             next.splice(Math.min(index, next.length), 0, item);
-            if (!flags.demo) {
-              syncItemToCalendar(item).catch(() => {});
-              syncItemToReminders(item).catch(() => {});
-            }
+            if (!flags.demo) void sendOut(item, false);
             return next;
           }),
       },

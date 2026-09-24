@@ -29,7 +29,7 @@ function fallback(text: string): IntentResult {
   return mockClassify(text);
 }
 
-async function classify(text: string, signal: AbortSignal): Promise<IntentResult> {
+export async function classify(text: string, signal: AbortSignal): Promise<IntentResult> {
   if (USE_MOCK) return mockClassifyAsync(text, signal);
   let res: Response;
   try {
