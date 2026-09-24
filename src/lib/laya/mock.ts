@@ -48,7 +48,7 @@ const DE = {
   dateWords: W("heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|nächste woche|diese woche|mittag|abend|uhr|um \\d{1,2}"),
   gather: W("termin|treffen|meeting|sitzung|besprechung|abendessen|mittagessen|zmittag|znacht|zmorge|frühstück|brunch|kaffee|kafi|apéro|apero|party|geburtstag|anruf|telefonat|call|vorstellungsgespräch|mit \\p{L}+"),
   // Stems only: these appear inside compounds ("Zahnarzttermin") but not inside English words.
-  appointment: /(arzt|coiffeur|friseur|physio)/u,
+  appointment: /(arzt|coiffeur|friseur|physio|fahrschul|fahrstunde|nachhilfe|therap|massage)/u,
   reminder: W("erinnere? mich|erinnerung|nicht vergessen|denk (daran|dran)|vergiss nicht"),
   shopping: W("kaufen|einkaufen|besorgen|posten|einkaufsliste"),
   timerUnit: /\d+\s*(minuten|min|stunden?|std|sekunden?|sek)(?![\p{L}])/u,

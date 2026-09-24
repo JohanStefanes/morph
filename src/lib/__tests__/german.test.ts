@@ -24,6 +24,7 @@ const INTENTS: [string, IntentKey][] = [
   ["Termin beim Coiffeur am Freitag um 14 Uhr", "event"],
   ["Abendessen mit Lena am Samstag", "event"],
   ["Zmittag mit Marco morgen", "event"],
+  ["fahrschule freitag mittag", "event"],
   ["Meeting mit dem Team übermorgen um 9", "event"],
   ["erinnere mich morgen um 9 die Miete zu zahlen", "reminder"],
   ["nicht vergessen: Steuererklärung bis Freitag", "reminder"],
@@ -90,6 +91,12 @@ describe("German: parsers", () => {
     expect(e.title).toBe("Abendessen");
     expect(e.people).toEqual(["Lena", "Tom"]);
     expect(e.date).toEqual(new Date(2026, 8, 26, 19, 0));
+  });
+  test("event: a part of the day is a time", () => {
+    const e = parseEvent("fahrschule freitag mittag", REF);
+    expect(e.title).toBe("Fahrschule");
+    expect(e.date).toEqual(new Date(2026, 8, 25, 12, 0));
+    expect(e.hasTime).toBe(true);
   });
   test("event: über Zoom", () => expect(parseEvent("Call mit Anna über Zoom morgen", REF).link).toBe("Zoom"));
   test("reminder: erinnere mich … zu zahlen", () => {

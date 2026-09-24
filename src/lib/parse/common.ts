@@ -62,6 +62,12 @@ export type DateHit = {
   index: number;
 };
 
+/**
+ * Parts of the day chrono reads as a clock time (mittag → 12:00) without marking the hour
+ * certain. Bare German "morgen" means tomorrow, so only "morgens" counts.
+ */
+const PART_OF_DAY = /(?<![\p{L}])(?:vor|nach)?(?:mittags?|abends?)(?![\p{L}])|(?<![\p{L}])(?:morgens|noon|morning|afternoon|evening)(?![\p{L}])/iu;
+
 /** English and German: the match that starts first wins, the longer one on a tie. */
 export function findDate(text: string, ref: Date = new Date()): DateHit | null {
   const candidates = [chrono.parse(text, ref, { forwardDate: true })[0], chrono.de.parse(text, ref, { forwardDate: true })[0]]
@@ -74,7 +80,7 @@ export function findDate(text: string, ref: Date = new Date()): DateHit | null {
   return {
     start: r.start.date(),
     end: r.end ? r.end.date() : null,
-    hasTime: r.start.isCertain("hour"),
+    hasTime: r.start.isCertain("hour") || PART_OF_DAY.test(r.text),
     text: r.text,
     index: r.index,
   };
