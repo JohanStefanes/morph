@@ -46,6 +46,9 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         // (CalendarSync), and {action: "saveReminders", uid, kind, items} / {action: "removeReminders", uid} (RemindersSync).
         let contentController = WKUserContentController()
         config.userContentController = contentController
+        // The panel is hidden most of the time, and WebKit throttles hidden pages' timers by
+        // default, so reminder and timer alerts came late or not at all. Keep them running.
+        config.preferences.inactiveSchedulingPolicy = .none
         webView = WKWebView(frame: NSRect(origin: .zero, size: Self.panelSize), configuration: config)
         webView.setValue(false, forKey: "drawsBackground") // avoid white flash before page loads
         webView.translatesAutoresizingMaskIntoConstraints = false
