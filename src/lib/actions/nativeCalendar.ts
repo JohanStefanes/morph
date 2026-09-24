@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { calendarEventFor } from "@/lib/actions";
 import { parseFor } from "@/lib/parse";
 import type { SavedItem } from "@/lib/savedItems";
@@ -47,3 +48,41 @@ export async function syncItemToCalendar(item: SavedItem): Promise<string | null
 }
 
 export const removeItemFromCalendar = (item: SavedItem) => removeFromCalendar(uidFor(item));
+
+export type BusyEvent = { title: string; start: Date; end: Date };
+
+/** Timed events in the Mac's calendars that overlap [start, end). */
+export async function busyBetween(start: Date, end: Date): Promise<BusyEvent[]> {
+  const b = bridge();
+  if (!b) return [];
+  const reply = (await b.postMessage({ action: "busy", start: start.toISOString(), end: end.toISOString() })) as {
+    events: { title: string; start: string; end: string }[];
+  };
+  return reply.events.map((e) => ({ title: e.title, start: new Date(e.start), end: new Date(e.end) }));
+}
+
+/**
+ * What a timed event would clash with, looked up as you type (debounced). The event Morph
+ * already saved for this card (same title and start) isn't a clash with itself.
+ */
+export function useClashes(title: string, start: Date | null, hasTime: boolean, minutes = 60): BusyEvent[] {
+  const at = hasTime && start ? start.getTime() : null;
+  const key = at === null ? null : `${title}|${at}|${minutes}`;
+  const [result, setResult] = useState<{ key: string; events: BusyEvent[] } | null>(null);
+  useEffect(() => {
+    if (key === null || at === null || !hasNativeCalendar()) return;
+    let live = true;
+    const t = setTimeout(() => {
+      busyBetween(new Date(at), new Date(at + minutes * 60_000)).then(
+        (events) => live && setResult({ key, events: events.filter((e) => !(e.title === title && e.start.getTime() === at)) }),
+        () => live && setResult({ key, events: [] }),
+      );
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key, title, at, minutes]);
+  // A result for an earlier time or title is stale: show nothing until the new one arrives.
+  return result && result.key === key ? result.events : [];
+}

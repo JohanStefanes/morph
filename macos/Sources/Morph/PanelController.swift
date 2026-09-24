@@ -42,7 +42,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         let config = WKWebViewConfiguration()
         // Integration hook: the web app calls `window.webkit.messageHandlers.morph.postMessage(…)`
         // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
-        // `morphCalendar` answers: {action: "save", event} or {action: "remove", uid} (see CalendarSync).
+        // `morphCalendar` answers {action: "save", event}, {action: "remove", uid} and {action: "busy", start, end}.
         let contentController = WKUserContentController()
         config.userContentController = contentController
         webView = WKWebView(frame: NSRect(origin: .zero, size: Self.panelSize), configuration: config)
@@ -227,6 +227,8 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
             case "save":
                 let calendar = try await CalendarSync.save(body["event"] as? [String: Any] ?? [:])
                 return (["calendar": calendar], nil)
+            case "busy":
+                return (["events": CalendarSync.busy(body)], nil)
             case "remove":
                 try CalendarSync.remove(uid: body["uid"] as? String ?? "")
                 return (["ok": true], nil)

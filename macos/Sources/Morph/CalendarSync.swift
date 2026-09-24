@@ -49,6 +49,20 @@ enum CalendarSync {
         return "\(event.calendar.title) (\(event.calendar.source.title))"
     }
 
+    /// Timed events that overlap [start, end) in any calendar, for the card's clash warning.
+    /// Never asks for access: until the first save grants it, there's simply nothing to report.
+    static func busy(_ body: [String: Any]) -> [[String: String]] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess,
+              let start = date(body["start"]), let end = date(body["end"]), end > start else { return [] }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let iso = ISO8601DateFormatter()
+        return store.events(matching: predicate)
+            .filter { !$0.isAllDay && $0.availability != .free && $0.status != .canceled && $0.startDate < end && $0.endDate > start }
+            .sorted { $0.startDate < $1.startDate }
+            .prefix(3)
+            .map { ["title": $0.title ?? "Busy", "start": iso.string(from: $0.startDate), "end": iso.string(from: $0.endDate)] }
+    }
+
     /// Removes the event Morph made for `uid`, if there is one.
     static func remove(uid: String) throws {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
