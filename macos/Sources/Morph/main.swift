@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         server.start()
         shortcutServer = server
+        TickTickSync.onRefresh = { [weak panel] done, mirror in panel?.report(done: done, mirror: mirror) }
+        TickTickSync.start()
     }
 
     /// A menu bar app has no menus by default, and AppKit routes ⌘A, ⌘C, ⌘V, ⌘X, ⌘Z through

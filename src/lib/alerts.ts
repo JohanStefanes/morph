@@ -75,7 +75,7 @@ function fire(item: SavedItem, now: number) {
 export function useAlerts(items: SavedItem[], enabled = true) {
   useEffect(() => {
     if (!enabled) return;
-    const pending = items.filter((x) => x.dueAt && !x.firedAt);
+    const pending = items.filter((x) => x.dueAt && !x.firedAt && !x.doneAt);
     if (!pending.length) return;
     const now = Date.now();
     const due = pending.filter((x) => (x.dueAt ?? 0) <= now);

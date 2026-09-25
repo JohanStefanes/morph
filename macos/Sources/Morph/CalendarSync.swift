@@ -17,11 +17,16 @@ enum CalendarSync {
     private static let idsKey = "CalendarEventIDs"
 
     /// Adds or updates the event for `body["uid"]`; returns where it went, e.g. "Calendar (Outlook)".
-    static func save(_ body: [String: Any]) async throws -> String {
+    /// With `onlyIfAdded`, only updates an event that's already there (nil if there's none):
+    /// cards go to the calendar when you click "Add to Outlook", and stay in step after that.
+    static func save(_ body: [String: Any]) async throws -> String? {
+        let onlyIfAdded = body["onlyIfAdded"] as? Bool == true
+        if onlyIfAdded, EKEventStore.authorizationStatus(for: .event) != .fullAccess { return nil }
         try await requestAccess()
         guard let uid = body["uid"] as? String, let start = date(body["start"]) else {
             throw Failure(message: "The card has no date.")
         }
+        if onlyIfAdded, existing(uid) == nil { return nil }
         let event = existing(uid) ?? EKEvent(eventStore: store)
         if event.calendar == nil { event.calendar = try targetCalendar() }
 

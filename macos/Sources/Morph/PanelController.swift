@@ -42,8 +42,9 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         let config = WKWebViewConfiguration()
         // Integration hook: the web app calls `window.webkit.messageHandlers.morph.postMessage(…)`
         // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
-        // `morphCalendar` answers {action: "save", event}, {action: "remove", uid} and {action: "busy", start, end}
-        // (CalendarSync), and {action: "saveReminders", uid, kind, items} / {action: "removeReminders", uid} (RemindersSync).
+        // `morphCalendar` answers {action: "save", event, onlyIfAdded?}, {action: "remove", uid} and {action: "busy", start, end}
+        // (CalendarSync), and {action: "saveReminders", uid, kind, items} / {action: "removeReminders", uid} (TaskSync: Reminders and/or TickTick),
+        // and {action: "completeTasks", uid} (TickTickSync).
         let contentController = WKUserContentController()
         config.userContentController = contentController
         // The panel is hidden most of the time, and WebKit throttles hidden pages' timers by
@@ -133,6 +134,17 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         // Keyboard focus to the web view, then to the page's text box.
         panel.makeFirstResponder(webView)
         focusInput()
+        // Something checked off in TickTick on the phone shows as done when you look.
+        Task { await TickTickSync.refresh(soon: true) }
+    }
+
+    /// Hands the page what changed in TickTick (see TickTickSync.onRefresh).
+    func report(done: [String: [String]], mirror: [String: Any]) {
+        guard hasLoadedOnce else { return }
+        Task {
+            let script = "window.morphTasksDone?.(done); window.morphTickTickMirror?.(mirror);"
+            _ = try? await webView.callAsyncJavaScript(script, arguments: ["done": done, "mirror": mirror], contentWorld: .page)
+        }
     }
 
     func hide() {
@@ -249,22 +261,28 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         do {
             switch body["action"] as? String {
             case "save":
-                let calendar = try await CalendarSync.save(body["event"] as? [String: Any] ?? [:])
-                return (["calendar": calendar], nil)
+                var event = body["event"] as? [String: Any] ?? [:]
+                event["onlyIfAdded"] = body["onlyIfAdded"]
+                let calendar = try await CalendarSync.save(event)
+                return (["calendar": calendar as Any? ?? NSNull()], nil)
             case "busy":
                 return (["events": CalendarSync.busy(body)], nil)
             case "remove":
                 try CalendarSync.remove(uid: body["uid"] as? String ?? "")
                 return (["ok": true], nil)
             case "saveReminders":
-                let list = try await RemindersSync.save(
+                let list = try await TaskSync.save(
                     uid: body["uid"] as? String ?? "",
                     kind: body["kind"] as? String ?? "reminder",
-                    items: body["items"] as? [[String: Any]] ?? []
+                    items: body["items"] as? [[String: Any]] ?? [],
+                    list: body["list"] as? String
                 )
                 return (["list": list], nil)
+            case "completeTasks":
+                try await TickTickSync.complete(uid: body["uid"] as? String ?? "")
+                return (["ok": true], nil)
             case "removeReminders":
-                try RemindersSync.remove(uid: body["uid"] as? String ?? "")
+                try await TaskSync.remove(uid: body["uid"] as? String ?? "")
                 return (["ok": true], nil)
             default:
                 return (nil, "Unknown action")

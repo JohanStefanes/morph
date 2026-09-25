@@ -28,9 +28,28 @@ enum Config {
         return name.isEmpty ? nil : name
     }
 
-    /// The Reminders list checklist items go to; Morph creates it if it doesn't exist.
+    /// The Reminders (or TickTick) list checklist items go to; Morph creates it if it doesn't exist.
     static var checklistList: String {
         value(envKey: "MORPH_CHECKLIST_LIST", defaultsKey: "ChecklistList", default: "Morph")
+    }
+
+    /// Where reminder and checklist cards go: "auto" (TickTick once connected, else Reminders),
+    /// "reminders", "ticktick" or "both".
+    static var tasksTo: String {
+        value(envKey: "MORPH_TASKS_TO", defaultsKey: "TasksTo", default: "auto").lowercased()
+    }
+
+    /// The TickTick list for reminder cards, by name; nil uses the Inbox. Checklists go to
+    /// `checklistList` there too.
+    static var tickTickList: String? {
+        let name = value(envKey: "MORPH_TICKTICK_LIST", defaultsKey: "TickTickList", default: "")
+        return name.isEmpty ? nil : name
+    }
+
+    /// The client ID of the app registered at developer.ticktick.com (its secret is in the keychain).
+    static var tickTickClientID: String? {
+        let id = value(envKey: "TICKTICK_CLIENT_ID", defaultsKey: "TickTickClientID", default: "")
+        return id.isEmpty ? nil : id
     }
 
     /// The Reminders list the iPhone Shortcut drops text into; Morph files and empties it.

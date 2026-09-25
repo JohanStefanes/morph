@@ -26,7 +26,15 @@ import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
 import { dueAtFor, ensurePermission, useAlerts } from "@/lib/alerts";
 import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
-import { removeItemFromCalendar, removeItemFromReminders, syncItemToCalendar, syncItemToReminders } from "@/lib/actions/nativeCalendar";
+import {
+  hasNativeCalendar,
+  remindersFor,
+  removeItemFromCalendar,
+  removeItemFromReminders,
+  syncItemToCalendar,
+  syncItemToReminders,
+} from "@/lib/actions/nativeCalendar";
+import { applyTasksDone, applyTickTickMirror, type MirroredTask } from "@/lib/actions/tickTickMirror";
 
 const subscribeNoop = () => () => {};
 
@@ -61,8 +69,8 @@ function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSig
 
 /**
  * Where a saved card goes besides the list: the Obsidian vault (when autosaving), and in the
- * Mac app the calendar (events, on to Outlook) and Reminders (reminders and checklists, on to
- * the iPhone). Resolves to where it went, e.g. ["Calendar (Outlook)"].
+ * Mac app TickTick or Reminders (reminders and checklists, on to the iPhone). Events go to the
+ * calendar (Outlook) only with "Add to Outlook"; after that, saving an edit updates them. Resolves to where it went, e.g. ["Calendar (Outlook)"].
  */
 async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]> {
   const obsidian =
@@ -73,18 +81,20 @@ async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]>
         )
       : null;
   const calendar = syncItemToCalendar(saved).then(
-    (name) => (name ? (notify(name, { lead: "Added to" }), name) : null),
+    (name) => (name ? (notify(name, { lead: "Updated in" }), name) : null),
     (e: Error) => void notify(e.message, { lead: "Calendar" }),
   );
   const reminders = syncItemToReminders(saved).then(
     (list) => {
       if (!list) return null;
       notify(list, { lead: "Added to" });
-      // Reminders alerts from now on, so the page doesn't alert a second time.
-      savedItems.update((items) => items.map((x) => (x.id === saved.id ? { ...x, remindersAt: Date.now() } : x)));
+      // TickTick or Reminders alerts from now on, so the page doesn't alert a second time.
+      const now = Date.now();
+      const tickTickAt = list.includes("TickTick") ? now : null;
+      savedItems.update((items) => items.map((x) => (x.id === saved.id ? { ...x, remindersAt: now, tickTickAt: tickTickAt ?? x.tickTickAt } : x)));
       return list;
     },
-    (e: Error) => void notify(e.message, { lead: "Reminders" }),
+    (e: Error) => void notify(e.message, { lead: "Tasks" }),
   );
   const places = await Promise.all([obsidian, calendar, reminders]);
   return places.filter((x): x is string => typeof x === "string");
@@ -170,6 +180,44 @@ export function Morph() {
     };
   }, [flags.demo, toObsidian]);
 
+  // Events saved before they went to TickTick: send the upcoming ones across once.
+  useEffect(() => {
+    if (flags.demo || !hasNativeCalendar()) return;
+    const today = new Date().setHours(0, 0, 0, 0);
+    for (const item of savedItems.getSnapshot()) {
+      const due = item.intent === "event" && !item.tickTickAt ? remindersFor(item)?.items[0]?.due : null;
+      if (!due || new Date(due).getTime() < today) continue;
+      syncItemToReminders(item).then(
+        (list) => {
+          if (!list) return;
+          const now = Date.now();
+          savedItems.update((items) => items.map((x) => (x.id === item.id ? { ...x, remindersAt: now, tickTickAt: now } : x)));
+        },
+        () => {},
+      );
+    }
+  }, [flags.demo]);
+
+  // The Mac app calls these after reading TickTick (TickTickSync.refresh): what's checked off
+  // there, and its open tasks, which it mirrors into the list as cards.
+  const editingRef = useRef<number | null>(null);
+  useEffect(() => {
+    editingRef.current = editingId;
+  }, [editingId]);
+  useEffect(() => {
+    if (flags.demo) return;
+    const w = window as unknown as {
+      morphTasksDone?: (done: Record<string, string[]>) => void;
+      morphTickTickMirror?: (mirror: { tasks: MirroredTask[]; gone: string[] }) => void;
+    };
+    w.morphTasksDone = (done) => savedItems.update((items) => applyTasksDone(items, done));
+    w.morphTickTickMirror = (mirror) => savedItems.update((items) => applyTickTickMirror(items, mirror, Date.now(), editingRef.current));
+    return () => {
+      delete w.morphTasksDone;
+      delete w.morphTickTickMirror;
+    };
+  }, [flags.demo]);
+
   // Fold each new result into the calm UI state (decide + signal gating).
   if (seen !== result) {
     setSeen(result);
@@ -231,7 +279,8 @@ export function Morph() {
     if (editingId !== null) {
       // Save edits in place, keeping the item's position in the list.
       const prev = savedItems.getSnapshot().find((x) => x.id === editingId);
-      saved = { ...(prev ?? { id: editingId, createdAt: now }), intent: target, summary, text, ...extras };
+      // An edited TickTick task is read from its text again; TickTick hands back the result.
+      saved = { ...(prev ?? { id: editingId, createdAt: now }), intent: target, summary, text, ...extras, tickTick: null };
       savedItems.update((list) => list.map((x) => (x.id === editingId ? saved : x)));
       setAnnouncement(`Updated ${registry[target].label.toLowerCase()}: ${summary}`);
     } else {

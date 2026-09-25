@@ -6,7 +6,9 @@ import type { IcsEvent } from "./ics";
 
 /**
  * The Morph menu bar app (macos/) writes events straight into the Mac's calendar, which
- * syncs them to Outlook, and reminders and checklists into Reminders, which syncs to the iPhone. In a normal browser there's no bridge and the .ics download is used.
+ * syncs them to Outlook, and reminders and checklists into TickTick or Apple Reminders (the Mac
+ * app picks, see macos/TickTickSync.swift), which sync to the iPhone. In a normal browser there's
+ * no bridge and the .ics download is used.
  */
 type Bridge = { postMessage: (message: unknown) => Promise<unknown> };
 
@@ -18,14 +20,18 @@ function bridge(): Bridge | null {
 
 export const hasNativeCalendar = () => bridge() !== null;
 
-/** Adds or updates the event (matched by uid); resolves to the calendar's name. */
-export async function saveToCalendar(event: IcsEvent): Promise<string> {
+/**
+ * Adds or updates the event (matched by uid); resolves to the calendar's name. With
+ * `onlyIfAdded`, only an event that's already in the calendar is updated (null otherwise).
+ */
+export async function saveToCalendar(event: IcsEvent, { onlyIfAdded = false } = {}): Promise<string | null> {
   const b = bridge();
   if (!b) throw new Error("No calendar bridge");
   const reply = (await b.postMessage({
     action: "save",
+    onlyIfAdded,
     event: { ...event, start: event.start.toISOString(), end: event.end?.toISOString() ?? null },
-  })) as { calendar: string };
+  })) as { calendar: string | null };
   return reply.calendar;
 }
 
@@ -33,9 +39,13 @@ export async function removeFromCalendar(uid: string): Promise<void> {
   await bridge()?.postMessage({ action: "remove", uid });
 }
 
-const uidFor = (item: SavedItem) => `${item.id}@morph`;
+export const uidFor = (item: SavedItem) => `${item.id}@morph`;
 
-/** Saved events go to the calendar; an item that stopped being a dated event leaves it. */
+/**
+ * Keeps a saved event's calendar entry in step: an event you added ("Add to Outlook") is updated,
+ * or added again after an undo; one you never added stays out. An item that stopped being a dated
+ * event leaves the calendar.
+ */
 export async function syncItemToCalendar(item: SavedItem): Promise<string | null> {
   if (!hasNativeCalendar()) return null;
   const event =
@@ -44,21 +54,34 @@ export async function syncItemToCalendar(item: SavedItem): Promise<string | null
     await removeFromCalendar(uidFor(item));
     return null;
   }
-  return saveToCalendar(event);
+  return saveToCalendar(event, { onlyIfAdded: !item.calendarAt });
 }
 
 export const removeItemFromCalendar = (item: SavedItem) => removeFromCalendar(uidFor(item));
 
-type ReminderItem = { title: string; due: string | null; hasTime: boolean };
+type ReminderItem = { title: string; due: string | null; hasTime: boolean; alertMinutes?: number };
 
 /**
- * What a card puts in Apple Reminders (which syncs to the iPhone): a reminder card is one
- * reminder, a checklist is one per item. Null for cards that don't belong there.
+ * What a card puts in TickTick or Apple Reminders (which sync to the iPhone): a reminder card is
+ * one task, a checklist is one per item, and an event is one task at its time that alerts 15
+ * minutes before (TickTick only). Null for cards that don't belong there.
  */
-export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist"; items: ReminderItem[] } | null {
+export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist" | "event"; items: ReminderItem[] } | null {
+  // A task from TickTick is what TickTick says, whatever words its title happens to contain.
+  if (item.tickTick) {
+    const { title, due, hasTime } = item.tickTick;
+    return { kind: "reminder", items: [{ title, due: due === null ? null : new Date(due).toISOString(), hasTime }] };
+  }
   if (item.intent === "reminder") {
     const d = parseFor("reminder", item.text, { ref: new Date(item.createdAt) });
     return { kind: "reminder", items: [{ title: d.task || "Reminder", due: d.when?.toISOString() ?? null, hasTime: d.hasTime }] };
+  }
+  if (item.intent === "event") {
+    const d = parseFor("event", item.text, { ref: new Date(item.createdAt) });
+    return {
+      kind: "event",
+      items: [{ title: d.title || "Event", due: d.date?.toISOString() ?? null, hasTime: d.hasTime, alertMinutes: d.hasTime ? 15 : undefined }],
+    };
   }
   if (item.intent === "todo") {
     const d = parseFor("todo", item.text);
@@ -67,7 +90,7 @@ export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist";
   return null;
 }
 
-/** Saved reminders and checklists go to Reminders; an item that stopped being one leaves it. */
+/** Saved reminders and checklists go to TickTick or Reminders; an item that stopped being one leaves it. */
 export async function syncItemToReminders(item: SavedItem): Promise<string | null> {
   const b = bridge();
   if (!b) return null;
@@ -76,8 +99,17 @@ export async function syncItemToReminders(item: SavedItem): Promise<string | nul
     await b.postMessage({ action: "removeReminders", uid: uidFor(item) });
     return null;
   }
-  const reply = (await b.postMessage({ action: "saveReminders", uid: uidFor(item), ...reminders })) as { list: string };
+  const reply = (await b.postMessage({ action: "saveReminders", uid: uidFor(item), ...reminders, list: item.tickTick?.projectId })) as {
+    list: string;
+  };
   return reply.list;
+}
+
+/** Checks the card's tasks off in TickTick (through the Mac app). */
+export async function completeInTickTick(item: SavedItem): Promise<void> {
+  const b = bridge();
+  if (!b) throw new Error("Only in the Mac app");
+  await b.postMessage({ action: "completeTasks", uid: uidFor(item) });
 }
 
 export const removeItemFromReminders = async (item: SavedItem) => {

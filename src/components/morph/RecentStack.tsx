@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Download, Search, Upload, Wallet, X } from "lucide-react";
+import { Bell, Check, Download, Search, Upload, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { registry } from "@/components/intents/registry";
@@ -169,7 +169,10 @@ function Row({
   const [active, setActive] = useState(false);
   const def = registry[item.intent];
   const Icon = def.icon;
-  const pending = item.dueAt && !item.firedAt ? new Date(item.dueAt) : null;
+  const pending = item.dueAt && !item.firedAt && !item.doneAt ? new Date(item.dueAt) : null;
+  // Checked off in TickTick: the whole card, or some of a checklist's items.
+  const done = Boolean(item.doneAt);
+  const partlyDone = !done && item.doneItems?.length ? `${item.doneItems.length} done` : null;
   const data = useMemo(() => (active ? parseFor(item.intent, item.text, { ref: new Date(item.createdAt) }) : null), [active, item]);
 
   return (
@@ -193,7 +196,7 @@ function Row({
         type="button"
         whileTap={reduce ? undefined : { scale: 0.96 }}
         onClick={() => onOpen(item)}
-        aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}`}
+        aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}${done ? " (done)" : ""}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-11 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {/* Age reads through the tile fading, never through the text. */}
@@ -203,17 +206,29 @@ function Row({
         >
           <Icon className="size-5" aria-hidden />
         </span>
-        <span className={cn("min-w-0 flex-1 text-[15px] leading-[22px] text-pretty break-words", index === 0 ? "text-foreground" : "text-ink-2")}>
+        <span
+          className={cn(
+            "min-w-0 flex-1 text-[15px] leading-[22px] text-pretty break-words",
+            done ? "text-muted-foreground line-through" : index === 0 ? "text-foreground" : "text-ink-2",
+          )}
+        >
           {item.summary}
         </span>
         <span className={cn("shrink-0 text-[13px] font-medium text-muted-foreground transition-opacity", active && "opacity-0")}>
-          {pending ? (
+          {done ? (
+            <span className="flex items-center gap-1" title="Checked off in TickTick">
+              <Check className="size-3.5" aria-hidden />
+              Done
+            </span>
+          ) : partlyDone ? (
+            <span title="Checked off in TickTick">{partlyDone}</span>
+          ) : pending ? (
             <span className="flex items-center gap-1 text-brand" title="Will alert">
               <Bell className="size-3.5" aria-hidden />
               {item.intent === "timer" ? pending.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : formatDateTime(pending)}
             </span>
           ) : (
-            def.label
+            (item.tickTick?.list ?? def.label)
           )}
         </span>
       </motion.button>

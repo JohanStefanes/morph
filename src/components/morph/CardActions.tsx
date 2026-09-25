@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Check, Copy, NotebookPen, UserPlus } from "lucide-react";
+import { CalendarCheck, CalendarPlus, Check, CircleCheck, Copy, NotebookPen, UserPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { registry } from "@/components/intents/registry";
 import { Button } from "@/components/ui/button";
@@ -8,13 +8,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { calendarEventFor, contactFor, copyTextFor } from "@/lib/actions";
 import { copyText, downloadText, fileName } from "@/lib/actions/download";
 import { buildIcs } from "@/lib/actions/ics";
-import { hasNativeCalendar, saveToCalendar } from "@/lib/actions/nativeCalendar";
+import { completeInTickTick, hasNativeCalendar, remindersFor, saveToCalendar } from "@/lib/actions/nativeCalendar";
 import { buildVcf } from "@/lib/actions/vcf";
 import type { CardIntent } from "@/lib/laya/types";
 import { notify } from "@/lib/notify";
 import type { ParsedMap } from "@/lib/parse";
 import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
-import type { SavedItem } from "@/lib/savedItems";
+import { type SavedItem, savedItems } from "@/lib/savedItems";
 import { cn } from "@/lib/utils";
 
 type Props<K extends CardIntent> = {
@@ -35,6 +35,41 @@ export function CardActions<K extends CardIntent>({ intent, data, summary, uid, 
   const event = calendarEventFor(intent, data, `${uid}@morph`);
   const contact = contactFor(intent, data);
 
+  // Checked off here, it's checked off in TickTick. A card that came from TickTick then leaves
+  // (like it would once done there); one typed in Morph stays, crossed out.
+  const canComplete = item && hasNativeCalendar() && (item.tickTick || item.tickTickAt) && !item.doneAt;
+  const markDone = (item: SavedItem) =>
+    completeInTickTick(item).then(
+      () => {
+        const now = Date.now();
+        const titles = remindersFor(item)?.items.map((x) => x.title) ?? [];
+        savedItems.update((list) =>
+          item.tickTick ? list.filter((x) => x.id !== item.id) : list.map((x) => (x.id === item.id ? { ...x, doneAt: now, doneItems: titles } : x)),
+        );
+        notify(item.summary, { lead: "Done" });
+      },
+      (e: Error) => notify(e.message, { lead: "TickTick" }),
+    );
+
+  // In the Mac app this writes to the Outlook calendar (and remembers it on a saved card, so
+  // edits update it); in a browser it downloads an .ics file.
+  const native = hasNativeCalendar();
+  const withAlert = intent === "reminder" ? " with an alert" : "";
+  const calendarLabel = !native ? `Add to Calendar${withAlert}` : item?.calendarAt ? "In Outlook (click to update)" : `Add to Outlook${withAlert}`;
+  const addToCalendar = () => {
+    if (!event) return;
+    if (!native) return downloadText(fileName(event.title, "ics"), "text/calendar", buildIcs(event));
+    saveToCalendar(event).then(
+      (calendar) => {
+        const now = Date.now();
+        // The card may not be saved yet (the composer); its uid matches the item it becomes.
+        savedItems.update((list) => list.map((x) => (`${x.id}` === uid ? { ...x, calendarAt: now } : x)));
+        notify(calendar ?? "Calendar", { lead: "Added to" });
+      },
+      (e: Error) => notify(e.message, { lead: "Calendar" }),
+    );
+  };
+
   const copy = async () => {
     const ok = await copyText(copyTextFor(intent, data, summary));
     if (!ok) return notify("Couldn't copy. The browser blocked the clipboard.");
@@ -45,23 +80,18 @@ export function CardActions<K extends CardIntent>({ intent, data, summary, uid, 
   return (
     <div className={cn("flex items-center gap-0.5", className)}>
       {event && (
-        <Action
-          label={intent === "reminder" ? "Add to Calendar with an alert" : "Add to Calendar"}
-          onClick={() =>
-            hasNativeCalendar()
-              ? saveToCalendar(event).then(
-                  (calendar) => notify(calendar, { lead: "Added to" }),
-                  (e: Error) => notify(e.message, { lead: "Calendar" }),
-                )
-              : downloadText(fileName(event.title, "ics"), "text/calendar", buildIcs(event))
-          }
-        >
-          <CalendarPlus />
+        <Action label={calendarLabel} onClick={addToCalendar}>
+          {item?.calendarAt ? <CalendarCheck /> : <CalendarPlus />}
         </Action>
       )}
       {contact && (
         <Action label="Add to Contacts" onClick={() => downloadText(fileName(contact.name, "vcf"), "text/vcard", buildVcf(contact))}>
           <UserPlus />
+        </Action>
+      )}
+      {canComplete && (
+        <Action label="Mark done (also in TickTick)" onClick={() => markDone(item)}>
+          <CircleCheck />
         </Action>
       )}
       <Action label={copied ? "Copied" : "Copy"} onClick={copy}>

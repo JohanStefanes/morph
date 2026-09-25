@@ -4,7 +4,8 @@ import SystemConfiguration
 /// A tiny HTTP server for the iPhone Shortcut: `POST /add` with `{"text": "…"}` and the header
 /// `Authorization: Bearer <key>` saves the text as the card Morph would pick, exactly as if it
 /// had been typed into the panel, and answers `{"message": "Reminder: Call the bank · …"}`.
-/// `GET /ping` answers without a key. Listens on `ShortcutPort` (3939) on the local network.
+/// `GET /ping` answers without a key, and `GET /ticktick/callback` finishes connecting TickTick.
+/// Listens on `ShortcutPort` (3939) on the local network.
 @MainActor
 final class ShortcutServer {
     typealias Ingest = (String) async throws -> [String: Any]
@@ -96,8 +97,7 @@ final class ShortcutServer {
         while buffer.count < 256 * 1024 {
             if let request = Self.parse(buffer) {
                 Task { @MainActor in
-                    let (status, json) = await self.handle(request)
-                    let response = Self.response(status, json)
+                    let response = await self.respond(request)
                     Self.queue.async { Self.send(client, response) }
                 }
                 return
@@ -124,6 +124,17 @@ final class ShortcutServer {
         let body = data[end.upperBound...]
         guard body.count >= length else { return nil }
         return Request(method: start[0], path: start[1], headers: headers, body: Data(body.prefix(length)))
+    }
+
+    private func respond(_ request: Request) async -> Data {
+        let parts = URLComponents(string: request.path)
+        // TickTick sends the browser back here after "Connect TickTick…" (see TickTickSync).
+        if request.method == "GET", parts?.path == "/ticktick/callback" {
+            let query = Dictionary((parts?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+            return Self.page(await TickTickSync.finishSignIn(query))
+        }
+        let (status, json) = await handle(request)
+        return Self.response(status, json)
     }
 
     private func handle(_ request: Request) async -> (Int, [String: Any]) {
@@ -173,6 +184,18 @@ final class ShortcutServer {
         let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 503: "Service Unavailable"][status] ?? "OK"
         var head = "HTTP/1.1 \(status) \(reason)\r\n"
         head += "Content-Type: application/json; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        return Data(head.utf8) + body
+    }
+
+    /// A plain page for the browser, with `text` as its only content.
+    private static func page(_ text: String) -> Data {
+        let escaped = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        let html = """
+        <!doctype html><meta charset="utf-8"><title>Morph</title>
+        <body style="font: 17px -apple-system, sans-serif; max-width: 34em; margin: 20vh auto; padding: 0 16px">\(escaped)</body>
+        """
+        let body = Data(html.utf8)
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + body
     }
 

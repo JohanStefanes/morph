@@ -13,8 +13,24 @@ export const savedItemSchema = z.object({
   firedAt: z.number().nullish(),
   /** Expense category as classified when saved; the text alone doesn't carry it. */
   category: z.string().nullish(),
-  /** When the card was written to Apple Reminders, which then does the alerting. */
+  /** When the card was written to Apple Reminders or TickTick, which then does the alerting. */
   remindersAt: z.number().nullish(),
+  /** When the card was checked off in TickTick (every item, for a checklist); null once reopened. */
+  doneAt: z.number().nullish(),
+  /** Checklist items checked off in TickTick, by title. */
+  doneItems: z.array(z.string()).nullish(),
+  /** When the card's tasks were last written to TickTick (so it can be checked off from here). */
+  tickTickAt: z.number().nullish(),
+  /**
+   * A task mirrored from TickTick (the Mac app keeps these in step): its title and date there,
+   * which win over reading the text, and the list it's in. Cleared when the card is edited in
+   * Morph, until TickTick has the edit.
+   */
+  tickTick: z
+    .object({ title: z.string(), due: z.number().nullable(), hasTime: z.boolean(), list: z.string(), projectId: z.string() })
+    .nullish(),
+  /** When the card was added to the calendar (Outlook) with "Add to Outlook"; edits then update it. */
+  calendarAt: z.number().nullish(),
   /** When the card was written to the Obsidian vault. */
   obsidianAt: z.number().nullish(),
 });
