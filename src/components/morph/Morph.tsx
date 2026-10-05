@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, MotionConfig, useReducedMotion, useSpring } from "motion/react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "@/components/intents/registry";
 import { useDemoScript } from "@/hooks/useDemoScript";
 import { classify, useIntent } from "@/hooks/useIntent";
@@ -21,6 +21,7 @@ import { IntentChips } from "./IntentChips";
 import { IntentPalette } from "./IntentPalette";
 import { LatencyHud } from "./LatencyHud";
 import { MorphContainer } from "./MorphContainer";
+import { MorphIsland, useInPanel } from "./MorphIsland";
 import { RecentStack } from "./RecentStack";
 import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
@@ -56,11 +57,21 @@ function useSearchFlags() {
   }, [search]);
 }
 
-/** Everything about the current card that isn't the typed data itself. */
+/** A function with a stable identity that always calls the latest `fn`, so memoized children skip re-rendering. */
+function useStableCallback<A extends unknown[], R>(fn: (...args: A) => R) {
+  const ref = useRef(fn);
+  useLayoutEffect(() => {
+    ref.current = fn;
+  });
+  return useCallback((...args: A) => ref.current(...args), []);
+}
+
+/** The card's parsed data, plus everything about it that isn't the typed data itself. */
 function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSignals, ref?: Date) {
   const data = parseFor(intent, text, { colorMood: signals.colorMood, ref });
   const def = registry[intent];
   return {
+    data,
     edge: def.edge?.(signals, data) ?? null,
     summary: def.summary(data),
     completeness: parsers[intent].complete(data),
@@ -128,23 +139,9 @@ async function ingest(text: string, toObsidian: boolean, writtenAt = Date.now())
   return { card: registry[intent].label, summary, savedTo };
 }
 
-function IntentCard<K extends CardIntent>(props: {
-  intent: K;
-  text: string;
-  signals: GatedSignals;
-  readiness: ReturnType<typeof useSpring>;
-  ghost: boolean;
-  editing: boolean;
-  uid: string;
-  onConfirm: () => void;
-}) {
-  const { intent, text, signals } = props;
-  const data = useMemo(() => parseFor(intent, text, { colorMood: signals.colorMood }), [intent, text, signals.colorMood]);
-  return <CardView {...props} data={data} />;
-}
-
 export function Morph() {
   const flags = useSearchFlags();
+  const inPanel = useInPanel();
   const reduce = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -229,6 +226,9 @@ export function Morph() {
     if (next.ui.kind === "choose" && mem.ui.kind !== "choose") setChip(0);
   }
 
+  // Memoized with stable callbacks, so typing doesn't re-render (and re-measure) every saved row.
+  const listed = useMemo(() => saved.filter((x) => x.id !== editingId), [saved, editingId]);
+
   const ui = mem.ui;
   const intent = activeIntent(ui);
   const ghost = ui.kind === "ghost";
@@ -302,7 +302,7 @@ export function Morph() {
   };
 
   // Reopen a completed card: it flies back into the shell (shared layoutId) with its text.
-  const reopen = (item: SavedItem) => {
+  const reopen = useStableCallback((item: SavedItem) => {
     complete(); // file away whatever is being drafted instead of discarding it
     setEditingId(item.id);
     setDraftId(item.id);
@@ -315,10 +315,10 @@ export function Morph() {
       el?.focus();
       el?.setSelectionRange(item.text.length, item.text.length);
     });
-  };
+  });
 
   // The only way an item leaves the list. Undo is offered for 6s (hover pauses it).
-  const remove = (item: SavedItem) => {
+  const remove = useStableCallback((item: SavedItem) => {
     const index = savedItems.getSnapshot().findIndex((x) => x.id === item.id);
     savedItems.update((list) => list.filter((x) => x.id !== item.id));
     if (!flags.demo) {
@@ -341,7 +341,7 @@ export function Morph() {
           }),
       },
     });
-  };
+  });
 
   const pick = (picked: CardIntent) => {
     let t = text;
@@ -428,7 +428,14 @@ export function Morph() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <main id="main" className="mx-auto w-full max-w-[560px] px-4 pt-[14vh] pb-24 sm:px-0 sm:pt-[22vh]">
+      <MorphIsland>
+      <main
+        id="main"
+        className={cn(
+          "mx-auto w-full max-w-[560px]",
+          inPanel ? "px-0 pt-[30px] pb-[30px]" : "px-4 pt-[14vh] pb-24 sm:px-0 sm:pt-[22vh]",
+        )}
+      >
         <h1 className="sr-only">Morph</h1>
         <MorphContainer readiness={readiness} edge={ghost ? null : (meta?.edge ?? null)}>
           <motion.div layout="position" className="relative flex h-[72px] items-center px-5">
@@ -468,13 +475,15 @@ export function Morph() {
                 key={`card-${draftId}`}
                 layoutId={reduce ? undefined : `item-${draftId}`}
                 initial={reduce ? { opacity: 0 } : { opacity: 0, filter: "blur(4px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
+                animate={{ opacity: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
                 exit={{ opacity: 0, transition: tween.exit }}
                 transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
               >
                 <GhostPreview ghost={ghost}>
                   <DraftContext value={draft}>
-                    <IntentCard intent={intent} text={text} signals={gated} readiness={readiness} ghost={ghost} editing={editingId !== null} uid={String(draftId)} onConfirm={complete} />
+                    {meta && (
+                      <CardView intent={intent} data={meta.data} signals={gated} readiness={readiness} ghost={ghost} editing={editingId !== null} uid={String(draftId)} onConfirm={complete} />
+                    )}
                   </DraftContext>
                 </GhostPreview>
               </motion.div>
@@ -491,7 +500,7 @@ export function Morph() {
           onPick={pick}
         />
 
-        <RecentStack items={saved.filter((x) => x.id !== editingId)} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
+        <RecentStack items={listed} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
 
         <p id="morph-hint" className="sr-only">
           Type anything. Enter adds the card, Escape clears, Tab keeps a preview, slash opens every card type.
@@ -500,9 +509,10 @@ export function Morph() {
           {liveMessage}
         </div>
       </main>
+      </MorphIsland>
 
       <IntentPalette open={paletteOpen} onOpenChange={setPaletteOpen} onPick={pick} />
-      <LatencyHud {...hud} large={flags.demo} />
+      {(flags.debug || flags.demo) && <LatencyHud {...hud} large={flags.demo} />}
       {flags.debug && <DebugPanel result={result} mem={mem} gated={gated} />}
     </MotionConfig>
   );

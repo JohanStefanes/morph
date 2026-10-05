@@ -22,7 +22,7 @@ export function PollCard({ data, signals }: CardProps<PollData>) {
             key={`${i}-${o}`}
             layout="position"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
             transition={reduce ? tween.fade : { ...spring.settle, delay: 0.06 + i * 0.04 }}
             className="flex min-h-10 flex-col justify-center gap-1.5 py-1"
           >

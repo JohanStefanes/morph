@@ -28,7 +28,7 @@ export function RandomCard({ data, interactive }: CardProps<RandomData>) {
               <motion.span
                 key={`${state.rolls}-${i}`}
                 initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)" }}
-                animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
                 exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(4px)", transition: tween.exit }}
                 transition={reduce ? tween.fade : { ...spring.snappy, delay: i * 0.04 }}
                 className={

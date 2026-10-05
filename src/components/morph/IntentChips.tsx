@@ -33,7 +33,7 @@ export function IntentChips({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(intent)}
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, filter: "blur(4px)", transition: tween.exit }}
               transition={reduce ? tween.fade : { ...spring.snappy, delay: i * 0.04 }}
               whileTap={reduce ? undefined : { scale: 0.96 }}

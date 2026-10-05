@@ -5,6 +5,7 @@ import { notify } from "@/lib/notify";
 import { mockClassify, mockClassifyAsync } from "@/lib/laya/mock";
 import { type IntentResult, intentResultSchema, noneResult } from "@/lib/laya/types";
 import { LRU, normalizeKey } from "@/lib/lru";
+import { prefixResult } from "@/lib/prefix";
 
 export type IntentStatus = "idle" | "thinking" | "ready";
 
@@ -30,6 +31,8 @@ function fallback(text: string): IntentResult {
 }
 
 export async function classify(text: string, signal: AbortSignal): Promise<IntentResult> {
+  const prefixed = prefixResult(text);
+  if (prefixed) return prefixed;
   if (USE_MOCK) return mockClassifyAsync(text, signal);
   let res: Response;
   try {

@@ -18,6 +18,7 @@ import { completeCountdown, parseCountdown, type CountdownData } from "./countdo
 import { completeTimezone, parseTimezone, type TimezoneData } from "./timezone";
 import { completeRandom, parseRandom, type RandomData } from "./random";
 import { completeGoal, parseGoal, type GoalData } from "./goal";
+import { completeWeather, parseWeather, type WeatherData } from "./weather";
 
 export type ParsedMap = {
   event: EventData;
@@ -36,6 +37,7 @@ export type ParsedMap = {
   link: LinkData;
   countdown: CountdownData;
   timezone: TimezoneData;
+  weather: WeatherData;
   random: RandomData;
   goal: GoalData;
   note: NoteData;
@@ -65,6 +67,7 @@ export const parsers: { [K in CardIntent]: Parser<K> } = {
   link: { parse: (t) => parseLink(t), complete: completeLink },
   countdown: { parse: (t, c) => parseCountdown(t, c.ref), complete: completeCountdown },
   timezone: { parse: (t, c) => parseTimezone(t, c.ref), complete: completeTimezone },
+  weather: { parse: (t) => parseWeather(t), complete: completeWeather },
   random: { parse: (t) => parseRandom(t), complete: completeRandom },
   goal: { parse: (t) => parseGoal(t), complete: completeGoal },
   note: { parse: (t) => parseNote(t), complete: completeNote },

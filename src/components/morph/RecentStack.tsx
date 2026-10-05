@@ -1,23 +1,35 @@
 "use client";
 
-import { Bell, Check, Download, Search, Upload, Wallet, X } from "lucide-react";
+import { Bell, Check, ChevronRight, CircleCheck, Download, Search, Upload, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { registry } from "@/components/intents/registry";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDateTime } from "@/lib/actions";
 import { downloadText } from "@/lib/actions/download";
+import { markDone } from "@/lib/actions/markDone";
 import { spring, tween } from "@/lib/motion";
 import { notify } from "@/lib/notify";
 import { parseFor } from "@/lib/parse";
 import { exportItems, mergeImported, parseImport, type SavedItem, savedItems } from "@/lib/savedItems";
+import { type TimelineEntry, type TimelineGroup, timeline } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 import { CardActions } from "./CardActions";
 import { ExpenseSummary } from "./ExpenseSummary";
 
 /** The search box appears once the list is long enough to need it. */
 const SEARCH_FROM = 5;
+
+const GROUP_LABEL: Record<TimelineGroup, string> = { overdue: "Overdue", next: "Next", anytime: "No date", past: "Past & done" };
+
+/** Whether "Overdue" is expanded, remembered on this device. Folded by default. */
+const OVERDUE_OPEN_KEY = "morph:overdue-open";
+
+/** Goals live on their own tab, apart from everything else; the open tab is remembered on this device. */
+type Tab = "tasks" | "goals";
+const TAB_KEY = "morph:saved-tab";
+const tabOf = (item: SavedItem): Tab => (item.intent === "goal" ? "goals" : "tasks");
 
 const fold = (s: string) =>
   s
@@ -26,7 +38,7 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /** Saved cards. They stay until deleted; each row reopens its card for editing. */
-export function RecentStack({
+export const RecentStack = memo(function RecentStack({
   items,
   flyingId,
   onOpen,
@@ -43,11 +55,62 @@ export function RecentStack({
   const [expensesOpen, setExpensesOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const [tab, setTabState] = useState<Tab>(() => {
+    try {
+      return localStorage.getItem(TAB_KEY) === "goals" ? "goals" : "tasks";
+    } catch {
+      return "tasks";
+    }
+  });
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    try {
+      localStorage.setItem(TAB_KEY, next);
+    } catch {
+      // Blocked storage: it just won't be remembered.
+    }
+  };
+  // A card just completed lands on its own tab, so it's never saved out of sight.
+  const flyingTab = items.find((x) => x.id === flyingId);
+  const [seenFlying, setSeenFlying] = useState(flyingId);
+  if (seenFlying !== flyingId) {
+    setSeenFlying(flyingId);
+    if (flyingTab && tabOf(flyingTab) !== tab) setTab(tabOf(flyingTab));
+  }
+  const counts = { tasks: items.filter((x) => tabOf(x) === "tasks").length, goals: items.filter((x) => tabOf(x) === "goals").length };
+
   const q = fold(query.trim());
   const shown = useMemo(
-    () => (q ? items.filter((x) => fold(`${x.summary} ${x.text} ${registry[x.intent].label}`).includes(q)) : items),
-    [items, q],
+    () =>
+      items.filter((x) => tabOf(x) === tab && (!q || fold(`${x.summary} ${x.text} ${registry[x.intent].label}`).includes(q))),
+    [items, q, tab],
   );
+  // Re-sort every minute so cards move to "Past" once they're over.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const entries = useMemo(() => timeline(shown, now), [shown, now]);
+  const grouped = new Set(entries.map((e) => e.group)).size > 1;
+  const overdue = entries.filter((e) => e.group === "overdue").map((e) => e.item);
+  const [overdueOpen, setOverdueOpen] = useState(() => {
+    try {
+      return localStorage.getItem(OVERDUE_OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleOverdue = () => {
+    setOverdueOpen(!overdueOpen);
+    try {
+      localStorage.setItem(OVERDUE_OPEN_KEY, overdueOpen ? "0" : "1");
+    } catch {
+      // Blocked storage: it just won't be remembered.
+    }
+  };
+  // A search shows every match, folded or not.
+  const showOverdue = overdueOpen || q !== "";
   const hasExpenses = items.some((x) => x.intent === "expense");
 
   const exportAll = () => {
@@ -88,20 +151,38 @@ export function RecentStack({
             className="mt-4 flex flex-col gap-0.5 rounded-shell border border-border bg-card p-2 shadow-[var(--shadow-rest)]"
           >
             <div className="flex items-center gap-1 px-1 pb-1">
-              {items.length >= SEARCH_FROM ? (
+              <div role="tablist" aria-label="Saved cards" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-secondary p-0.5">
+                {(["tasks", "goals"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t}
+                    onClick={() => setTab(t)}
+                    className={cn(
+                      "flex h-8 items-center gap-1 rounded-md px-2.5 text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-ring",
+                      tab === t ? "bg-card text-foreground shadow-[var(--shadow-rest)]" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {t === "tasks" ? "Tasks" : "Goals"}
+                    <span className="tabular-nums opacity-60">{counts[t]}</span>
+                  </button>
+                ))}
+              </div>
+              {counts[tab] >= SEARCH_FROM ? (
                 <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-muted-foreground focus-within:bg-secondary">
                   <Search className="size-4 shrink-0" aria-hidden />
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-                    placeholder={`Search ${items.length} cards`}
+                    placeholder={`Search ${counts[tab]} ${tab}`}
                     aria-label="Search saved cards"
                     className="h-full min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
                   />
                 </label>
               ) : (
-                <span className="flex-1 px-2 text-[13px] font-medium text-muted-foreground">Saved</span>
+                <span className="flex-1" />
               )}
               {hasExpenses && (
                 <ToolbarButton label="Expense summary" onClick={() => setExpensesOpen(true)}>
@@ -116,12 +197,60 @@ export function RecentStack({
               </ToolbarButton>
             </div>
 
-            {shown.length === 0 && <p className="px-3 py-4 text-[14px] text-muted-foreground">No cards match “{query.trim()}”.</p>}
+            {shown.length === 0 && (
+              <p className="px-3 py-4 text-[14px] text-muted-foreground">
+                {q
+                  ? `No ${tab} match “${query.trim()}”.`
+                  : tab === "goals"
+                    ? "Nothing you're pursuing yet. Type “goal:” and what you're after, like “goal: start art dealing”. Add numbers to track progress: “goal: read 12 books, 4 done”."
+                    : "No tasks yet."}
+              </p>
+            )}
 
             <AnimatePresence initial={false}>
-              {shown.map((item, i) => (
-                <Row key={item.id} item={item} index={i} flying={item.id === flyingId} onOpen={onOpen} onDelete={onDelete} />
-              ))}
+              {entries.flatMap((entry, i) => [
+                entry.group !== entries[i - 1]?.group &&
+                  (entry.group === "overdue" ? (
+                    <motion.div
+                      key="group-overdue"
+                      layout="position"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0, transition: tween.exit }}
+                      className="flex items-center gap-1 pe-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={toggleOverdue}
+                        aria-expanded={showOverdue}
+                        className="flex h-8 min-w-0 flex-1 items-center gap-1 rounded-lg ps-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <ChevronRight className={cn("size-3.5 transition-transform duration-150", showOverdue && "rotate-90")} aria-hidden />
+                        {GROUP_LABEL.overdue}
+                        <span className="tabular-nums">· {overdue.length}</span>
+                      </button>
+                      <Button type="button" size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={() => void markDone(overdue)}>
+                        <CircleCheck /> All done
+                      </Button>
+                    </motion.div>
+                  ) : (
+                    grouped && (
+                      <motion.h3
+                        key={`group-${entry.group}`}
+                        layout="position"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0, transition: tween.exit }}
+                        className={cn("px-3 pb-1 text-[12px] font-medium text-muted-foreground", i > 0 && "pt-3")}
+                      >
+                        {GROUP_LABEL[entry.group]}
+                      </motion.h3>
+                    )
+                  )),
+                (entry.group !== "overdue" || showOverdue) && (
+                  <Row key={entry.item.id} entry={entry} flying={entry.item.id === flyingId} onOpen={onOpen} onDelete={onDelete} />
+                ),
+              ])}
             </AnimatePresence>
           </motion.section>
         )}
@@ -149,21 +278,21 @@ export function RecentStack({
       <ExpenseSummary items={items} open={expensesOpen} onOpenChange={setExpensesOpen} />
     </>
   );
-}
+});
 
-function Row({
-  item,
-  index,
+const Row = memo(function Row({
+  entry,
   flying,
   onOpen,
   onDelete,
 }: {
-  item: SavedItem;
-  index: number;
+  entry: TimelineEntry;
   flying: boolean;
   onOpen: (item: SavedItem) => void;
   onDelete: (item: SavedItem) => void;
 }) {
+  const { item, group, when, hasTime } = entry;
+  const past = group === "past";
   const reduce = useReducedMotion();
   // Actions re-parse the card, so they only mount while the row is hovered or focused.
   const [active, setActive] = useState(false);
@@ -181,7 +310,7 @@ function Row({
       layout="position"
       // Rows restored by Undo fade in where they were; the completed card flies in instead.
       initial={reduce ? { opacity: 0 } : flying ? false : { opacity: 0, y: -4, filter: "blur(4px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, filter: "blur(4px)", transition: tween.exit }}
       transition={reduce ? tween.fade : spring.morph}
       onPointerEnter={() => setActive(true)}
@@ -199,24 +328,24 @@ function Row({
         aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}${done ? " (done)" : ""}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-11 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        {/* Age reads through the tile fading, never through the text. */}
+        {/* What's over reads through the tile fading, never through the text. */}
         <span
           className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-foreground transition-[opacity,background-color] duration-150 group-hover:bg-card group-hover:opacity-100"
-          style={{ opacity: Math.max(0.45, 1 - index * 0.14) }}
+          style={{ opacity: past ? 0.45 : 1 }}
         >
           <Icon className="size-5" aria-hidden />
         </span>
         <span
           className={cn(
             "min-w-0 flex-1 text-[15px] leading-[22px] text-pretty break-words",
-            done ? "text-muted-foreground line-through" : index === 0 ? "text-foreground" : "text-ink-2",
+            done ? "text-muted-foreground line-through" : past ? "text-ink-2" : "text-foreground",
           )}
         >
           {item.summary}
         </span>
         <span className={cn("shrink-0 text-[13px] font-medium text-muted-foreground transition-opacity", active && "opacity-0")}>
           {done ? (
-            <span className="flex items-center gap-1" title="Checked off in TickTick">
+            <span className="flex items-center gap-1" title="Checked off">
               <Check className="size-3.5" aria-hidden />
               Done
             </span>
@@ -227,6 +356,8 @@ function Row({
               <Bell className="size-3.5" aria-hidden />
               {item.intent === "timer" ? pending.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : formatDateTime(pending)}
             </span>
+          ) : when && !past ? (
+            <span title={item.tickTick?.list ?? def.label}>{formatDateTime(when, hasTime)}</span>
           ) : (
             (item.tickTick?.list ?? def.label)
           )}
@@ -247,7 +378,7 @@ function Row({
       </button>
     </motion.div>
   );
-}
+});
 
 function ToolbarButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (

@@ -8,7 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { calendarEventFor, contactFor, copyTextFor } from "@/lib/actions";
 import { copyText, downloadText, fileName } from "@/lib/actions/download";
 import { buildIcs } from "@/lib/actions/ics";
-import { completeInTickTick, hasNativeCalendar, remindersFor, saveToCalendar } from "@/lib/actions/nativeCalendar";
+import { markDone } from "@/lib/actions/markDone";
+import { hasNativeCalendar, saveToCalendar, tasksAppFor } from "@/lib/actions/nativeCalendar";
 import { buildVcf } from "@/lib/actions/vcf";
 import type { CardIntent } from "@/lib/laya/types";
 import { notify } from "@/lib/notify";
@@ -35,21 +36,9 @@ export function CardActions<K extends CardIntent>({ intent, data, summary, uid, 
   const event = calendarEventFor(intent, data, `${uid}@morph`);
   const contact = contactFor(intent, data);
 
-  // Checked off here, it's checked off in TickTick. A card that came from TickTick then leaves
-  // (like it would once done there); one typed in Morph stays, crossed out.
-  const canComplete = item && hasNativeCalendar() && (item.tickTick || item.tickTickAt) && !item.doneAt;
-  const markDone = (item: SavedItem) =>
-    completeInTickTick(item).then(
-      () => {
-        const now = Date.now();
-        const titles = remindersFor(item)?.items.map((x) => x.title) ?? [];
-        savedItems.update((list) =>
-          item.tickTick ? list.filter((x) => x.id !== item.id) : list.map((x) => (x.id === item.id ? { ...x, doneAt: now, doneItems: titles } : x)),
-        );
-        notify(item.summary, { lead: "Done" });
-      },
-      (e: Error) => notify(e.message, { lead: "TickTick" }),
-    );
+  // Any saved card can be checked off; in the Mac app that checks it off in TickTick or Reminders too.
+  const canComplete = item && !item.doneAt;
+  const doneIn = item && tasksAppFor(item);
 
   // In the Mac app this writes to the Outlook calendar (and remembers it on a saved card, so
   // edits update it); in a browser it downloads an .ics file.
@@ -90,7 +79,7 @@ export function CardActions<K extends CardIntent>({ intent, data, summary, uid, 
         </Action>
       )}
       {canComplete && (
-        <Action label="Mark done (also in TickTick)" onClick={() => markDone(item)}>
+        <Action label={doneIn ? `Mark done (also in ${doneIn})` : "Mark done"} onClick={() => void markDone([item])}>
           <CircleCheck />
         </Action>
       )}

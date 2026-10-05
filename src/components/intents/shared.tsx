@@ -75,7 +75,7 @@ export function Field({ index = 0, children, className }: { index?: number; chil
     <motion.div
       layout="position"
       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 + index * 0.03 }}
       className={className}
     >
@@ -113,7 +113,7 @@ export function IconSwap({ icon: Icon, className, iconClassName = "size-4" }: { 
         <motion.span
           key={Icon.displayName ?? Icon.name}
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
-          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+          animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
           transition={reduce ? tween.fade : tween.icon}
           className="grid place-items-center"

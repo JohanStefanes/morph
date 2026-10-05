@@ -18,7 +18,8 @@ const noul = (instructions: string): NoulQuestion => ({ type: "noul", instructio
  *
  * Criteria rules: self-contained, non-overlapping, every signal has an escape option,
  * and never ask the model to extract values, count or do date math.
- * `intent` has 20 options: Laya's limit, so a new card type needs a coarse/fine split.
+ * `intent` is documentation only: it has more than Laya's 20-option limit, which is fine
+ * because the keyword classifier picks the card (see `signalQuestions` below).
  */
 export const questions = {
   // ── Which UI ────────────────────────────────────────────────
@@ -39,6 +40,7 @@ export const questions = {
     link: "Saving a web link or URL, optionally with a note",
     countdown: "Counting the days until a future date, holiday or event",
     timezone: "Converting a time of day between time zones or cities, or asking the time somewhere",
+    weather: "Asking about the weather, temperature or forecast somewhere",
     random: "Asking for a random result: rolling dice, flipping a coin, a random number or letting chance pick",
     goal: "Tracking progress toward a numeric target, such as 4 of 12 books read or money saved",
     note: "Writing a thought, idea or note that is none of the above",

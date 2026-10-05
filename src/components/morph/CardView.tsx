@@ -51,7 +51,7 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
               key={label}
               className="block"
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(2px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, filter: "blur(2px)" }}
               transition={reduce ? tween.fade : spring.snappy}
             >
@@ -73,7 +73,7 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
           key={intent}
           layout="position"
           initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
           exit={reduce ? { opacity: 0, transition: tween.exit } : { opacity: 0, scale: 0.98, filter: "blur(4px)", transition: tween.exit }}
           transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
         >
@@ -112,7 +112,7 @@ function SignalBadge({ badge }: { badge: BadgeSpec }) {
     <motion.span
       layout="position"
       initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(2px)" }}
-      animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+      animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: "blur(2px)" }}
       transition={reduce ? tween.fade : spring.snappy}
     >

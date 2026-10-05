@@ -6,7 +6,8 @@ const n = (s: string) => Number(s.replace(/,/g, ""));
 const NUM = String.raw`(\d[\d,]*(?:\.\d+)?)(k)?`;
 
 export function parseGoal(text: string): GoalData {
-  let rest = ` ${collapse(text)} `;
+  // The "goal:" prefix only picks the card type.
+  let rest = ` ${collapse(text.replace(/^\s*(?:goal|ziel)\s*:/i, ""))} `;
   let current = 0;
   let target: number | null = null;
   const val = (num: string, k?: string) => n(num) * (k ? 1000 : 1);

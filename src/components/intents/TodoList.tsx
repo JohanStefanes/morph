@@ -23,7 +23,7 @@ export function TodoList({ data, interactive }: CardProps<TodoData>) {
             key={item + i}
             layout="position"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
             transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 + i * 0.04 }}
             className="flex min-h-10 items-center gap-3 border-b border-border/70 py-2 last:border-b-0"
           >

@@ -31,6 +31,12 @@ enum TaskSync {
         try await TickTickSync.remove(uid: uid)
     }
 
+    /// Checks the card's tasks off wherever they are: Apple Reminders and/or TickTick.
+    static func complete(uid: String) async throws {
+        try RemindersSync.complete(uid: uid)
+        if TickTickSync.isConnected { try await TickTickSync.complete(uid: uid) }
+    }
+
     private static var targets: (reminders: Bool, tickTick: Bool) {
         switch Config.tasksTo {
         case "reminders": return (true, false)

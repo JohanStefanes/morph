@@ -7,6 +7,9 @@ final class KeyablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    /// The window hugs the island exactly where PanelController puts it; don't let AppKit nudge it.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     /// A non-activating panel doesn't reliably reach the main menu, so the standard edit
     /// shortcuts are sent straight to the focused view (the web view's text box).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -27,16 +30,25 @@ final class KeyablePanel: NSPanel {
     }
 }
 
-/// A borderless, floating Spotlight-style panel hosting the Morph web app.
+/// A borderless panel hosting the Morph web app as a liquid island in the middle of the screen.
+/// The page draws the island and animates it (MorphIsland.tsx); this window only hugs it:
+/// centred, its top fixed in the upper part of the screen, as tall as the page says.
 @MainActor
-final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
+final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply {
     private let panel: KeyablePanel
     private let webView: WKWebView
     private let statusLabel: NSTextField
     private var retryTimer: Timer?
     private var hasLoadedOnce = false
+    /// While the file picker is open the panel loses key, which would otherwise hide it.
+    private var pickingFile = false
+    /// The page is folding the island back into the notch; the window orders out when it's done.
+    private var closing = false
+    private var activeScreen: NSScreen?
 
     private static let panelSize = NSSize(width: 760, height: 560)
+    /// Island width (620) plus room on both sides for its shadow and its bouncy overshoot.
+    private static let islandWindowWidth: CGFloat = 840
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -44,7 +56,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         // with "hide" to close the panel, or {type: "notify", title, body} for a native notification.
         // `morphCalendar` answers {action: "save", event, onlyIfAdded?}, {action: "remove", uid} and {action: "busy", start, end}
         // (CalendarSync), and {action: "saveReminders", uid, kind, items} / {action: "removeReminders", uid} (TaskSync: Reminders and/or TickTick),
-        // and {action: "completeTasks", uid} (TickTickSync).
+        // and {action: "completeTasks", uid} (TaskSync: Reminders and/or TickTick).
         let contentController = WKUserContentController()
         config.userContentController = contentController
         // The panel is hidden most of the time, and WebKit throttles hidden pages' timers by
@@ -70,6 +82,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         super.init()
 
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         contentController.add(self, name: "morph")
         contentController.addScriptMessageHandler(self, contentWorld: .page, name: "morphCalendar")
 
@@ -80,21 +93,18 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     private func configurePanel() {
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.isMovableByWindowBackground = true
+        panel.isMovableByWindowBackground = false
         panel.hidesOnDeactivate = false
         panel.delegate = self
         panel.isReleasedWhenClosed = false
 
-        let container = NSVisualEffectView(frame: panel.contentView!.bounds)
-        container.material = .hudWindow
-        container.blendingMode = .behindWindow
-        container.state = .active
+        // No frame, material or shadow: the page fades its own edges into the desktop.
+        let container = NSView(frame: panel.contentView!.bounds)
         container.wantsLayer = true
-        container.layer?.cornerRadius = 16
-        container.layer?.masksToBounds = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
         container.autoresizingMask = [.width, .height]
         panel.contentView = container
     }
@@ -127,12 +137,14 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     }
 
     func show() {
+        closing = false
         positionOnActiveScreen()
         loadIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         // Keyboard focus to the web view, then to the page's text box.
         panel.makeFirstResponder(webView)
+        openIsland()
         focusInput()
         // Something checked off in TickTick on the phone shows as done when you look.
         Task { await TickTickSync.refresh(soon: true) }
@@ -147,21 +159,50 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         }
     }
 
+    /// Asks the page to fold the island back into the notch; the window orders out once it has
+    /// (the page posts "closed"), or after a moment if the page doesn't answer.
     func hide() {
         retryTimer?.invalidate()
+        guard panel.isVisible, !closing else { return }
+        guard hasLoadedOnce else { panel.orderOut(nil); return }
+        closing = true
+        webView.evaluateJavaScript("window.morphPanel ? window.morphPanel.close() : window.webkit.messageHandlers.morph.postMessage('closed')")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.finishClose() }
+    }
+
+    private func finishClose() {
+        guard closing else { return }
+        closing = false
         panel.orderOut(nil)
     }
 
     private func positionOnActiveScreen() {
         let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouseLocation) } ?? NSScreen.main
-        guard let frame = screen?.visibleFrame else { return }
-        let size = Self.panelSize
-        let origin = NSPoint(
-            x: frame.midX - size.width / 2,
-            y: frame.midY - size.height / 2
-        )
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) }) ?? NSScreen.main else { return }
+        activeScreen = screen
+        // Full height while opening; the page shrinks it to the island once it has settled.
+        setIslandFrame(height: maxWindowHeight(for: screen))
+    }
+
+    private func maxWindowHeight(for screen: NSScreen) -> CGFloat {
+        min(windowTop(for: screen) - screen.visibleFrame.minY, 760)
+    }
+
+    private func setIslandFrame(height: CGFloat) {
+        guard let screen = activeScreen else { return }
+        let h = min(height, maxWindowHeight(for: screen))
+        let w = Self.islandWindowWidth
+        panel.setFrame(NSRect(x: screen.visibleFrame.midX - w / 2, y: windowTop(for: screen) - h, width: w, height: h), display: true)
+    }
+
+    /// The window's top edge stays put, so the input never moves while cards come and go.
+    private func windowTop(for screen: NSScreen) -> CGFloat {
+        screen.visibleFrame.maxY - screen.visibleFrame.height * 0.14
+    }
+
+    private func openIsland() {
+        guard hasLoadedOnce, panel.isVisible, let screen = activeScreen else { return }
+        webView.evaluateJavaScript("window.morphPanel?.open({maxHeight: \(Int(maxWindowHeight(for: screen)))})")
     }
 
     private func focusInput() {
@@ -226,6 +267,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
         hasLoadedOnce = true
         statusLabel.isHidden = true
         webView.isHidden = false
+        openIsland()
         focusInput()
     }
 
@@ -240,7 +282,31 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     // MARK: - NSWindowDelegate
 
     func windowDidResignKey(_ notification: Notification) {
-        hide()
+        if !pickingFile { hide() }
+    }
+
+    // MARK: - WKUIDelegate
+
+    /// `<input type="file">` (Import cards): WebKit leaves the picker to the app.
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor ([URL]?) -> Void
+    ) {
+        let picker = NSOpenPanel()
+        picker.allowsMultipleSelection = parameters.allowsMultipleSelection
+        picker.canChooseDirectories = parameters.allowsDirectories
+        picker.canChooseFiles = true
+        picker.level = .modalPanel
+        pickingFile = true
+        NSApp.activate(ignoringOtherApps: true)
+        picker.begin { [weak self] response in
+            completionHandler(response == .OK ? picker.urls : nil)
+            guard let self else { return }
+            self.pickingFile = false
+            self.panel.makeKeyAndOrderFront(nil)
+        }
     }
 
     // MARK: - WKScriptMessageHandler
@@ -248,6 +314,12 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if let body = message.body as? String, body == "hide" || body == "close" {
             hide()
+        } else if let body = message.body as? String, body == "closed" {
+            finishClose()
+        } else if let body = message.body as? [String: Any], body["type"] as? String == "island",
+                  let height = body["height"] as? Double {
+            // {type: "island", height}: the island's current height plus its shadow room.
+            if !closing { setIslandFrame(height: height) }
         } else if let body = message.body as? [String: Any], body["type"] as? String == "notify" {
             // {type: "notify", title, body}: a reminder or timer came due in the page.
             Notifier.post(title: body["title"] as? String ?? "Morph", body: body["body"] as? String ?? "")
@@ -279,7 +351,7 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
                 )
                 return (["list": list], nil)
             case "completeTasks":
-                try await TickTickSync.complete(uid: body["uid"] as? String ?? "")
+                try await TaskSync.complete(uid: body["uid"] as? String ?? "")
                 return (["ok": true], nil)
             case "removeReminders":
                 try await TaskSync.remove(uid: body["uid"] as? String ?? "")

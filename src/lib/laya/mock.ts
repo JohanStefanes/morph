@@ -1,6 +1,7 @@
 import { completenessFor } from "@/lib/parse";
 import { REFERENCE_RE } from "@/lib/parse/color";
 import { ZONES } from "@/lib/parse/timezone";
+import { WEATHER_RE } from "@/lib/parse/weather";
 import {
   type Answer,
   type CardIntent,
@@ -130,6 +131,8 @@ function intentScores(raw: string): Scores {
   const zoneHits = t.match(ZONE_WORD)?.length ?? 0;
   if (zoneHits >= 2 && (has(CLOCK, t) || has(/\b(in|to)\b/, t))) add("timezone", 7);
   else if (zoneHits === 1 && (has(CLOCK, t) || has(/\btime\b/, t))) add("timezone", 5.5);
+  // Weather: "weather in zurich rn", "will it rain tomorrow", "wetter morgen in Bern"
+  if (has(WEATHER_RE, t)) add("weather", 7);
   // Random: dice, coins, "random number", "pick one"
   if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\b(roll|throw|a|one) die\b|\brandom\b|\b(pick|choose) (one|a random|for me|a number)\b|\bheads or tails\b/, t) && !has(/\brandom (thought|idea|note|question)\b/, t)) add("random", 6.5);
   // Goal: "4 of 12 books", "save 50000, saved 12000", "goal"
@@ -205,6 +208,13 @@ function intentScores(raw: string): Scores {
     s.event = Math.min(s.event ?? 0, 2);
     s.convert = Math.min(s.convert ?? 0, 1);
     s.timer = Math.min(s.timer ?? 0, 1);
+  }
+  // "weather in zurich" names a city, but it's not asking the time there or planning a trip.
+  if ((s.weather ?? 0) >= 7) {
+    s.timezone = Math.min(s.timezone ?? 0, 2);
+    s.travel = Math.min(s.travel ?? 0, 2);
+    s.event = Math.min(s.event ?? 0, 2);
+    s.convert = Math.min(s.convert ?? 0, 1);
   }
   if ((s.random ?? 0) >= 6) {
     s.poll = Math.min(s.poll ?? 0, 2);

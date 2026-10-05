@@ -1,6 +1,7 @@
 import {
   AlarmClock,
   CalendarClock,
+  CloudSun,
   Dices,
   Globe,
   Target,
@@ -37,6 +38,7 @@ import { CountdownCard } from "./CountdownCard";
 import { GoalCard } from "./GoalCard";
 import { RandomCard } from "./RandomCard";
 import { TimezoneCard } from "./TimezoneCard";
+import { WeatherCard } from "./WeatherCard";
 import { ColorPicker } from "./ColorPicker";
 import { ContactCard } from "./ContactCard";
 import { ConvertCard } from "./ConvertCard";
@@ -228,6 +230,14 @@ export const registry: Registry = {
     summary: (d) =>
       d.to && d.instant ? `${formatIn(d.from.tz, d.instant)} ${d.from.label} → ${formatIn(d.to.tz, d.instant)} ${d.to.label}` : "Time zones",
     Component: TimezoneCard,
+  },
+  weather: {
+    label: "Weather",
+    example: "weather in zurich rn",
+    icon: CloudSun,
+    signals: [],
+    summary: (d) => [d.place ? `Weather in ${d.place}` : "Weather", d.day !== "now" && d.day].filter(Boolean).join(" · "),
+    Component: WeatherCard,
   },
   random: {
     label: "Random",

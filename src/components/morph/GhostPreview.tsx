@@ -13,6 +13,8 @@ export function GhostPreview({ ghost, children }: { ghost: boolean; children: Re
       animate={{
         opacity: ghost ? 0.35 : 1,
         filter: ghost && !reduce ? "grayscale(0.6)" : "grayscale(0)",
+        // A committed card carries no filter, so it isn't rendered through an offscreen pass.
+        transitionEnd: ghost ? undefined : { filter: "none" },
       }}
       transition={reduce ? tween.fade : spring.settle}
       className={ghost ? "pointer-events-none select-none" : undefined}

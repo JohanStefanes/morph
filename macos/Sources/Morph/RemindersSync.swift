@@ -46,6 +46,16 @@ enum RemindersSync {
         remember(uid, nil)
     }
 
+    /// Checks off the reminders Morph made for `uid`, if there are any.
+    static func complete(uid: String) throws {
+        guard EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else { return }
+        for reminder in existing(uid) where !reminder.isCompleted {
+            reminder.isCompleted = true
+            try store.save(reminder, commit: false)
+        }
+        try store.commit()
+    }
+
     private static func setDue(_ reminder: EKReminder, _ due: Date?, hasTime: Bool) {
         guard let due else {
             reminder.dueDateComponents = nil

@@ -205,3 +205,94 @@ body.demo-idle,
 body.demo-idle * {
   cursor: none !important;
 }
+
+/*
+ * The morph stage. The page darkens gently toward the screen edges so the shell reads as
+ * the lightest thing on screen, and the shell's own edges dissolve into it rather than end
+ * at a hard line: a hairline ring that fades down the sides, over a blurred aura
+ * tinted by the card's edge color (--aura).
+ */
+:root {
+  --aura-rest: #bfb9ad;
+  --stage-edge: #f1f0ec;
+}
+/* No visible scrollbar: the page still scrolls by wheel, trackpad and keyboard. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+body {
+  background:
+    radial-gradient(120% 90% at 50% 26%, transparent 45%, var(--stage-edge) 100%) fixed,
+    var(--background);
+}
+.morph-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(180deg, rgb(26 26 25 / 0.09), rgb(26 26 25 / 0.05) 55%, rgb(26 26 25 / 0.025));
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+  z-index: 2;
+}
+.morph-aura {
+  border-radius: 48px;
+  background-color: color-mix(in oklab, var(--aura) 60%, transparent);
+  mask: radial-gradient(closest-side, #000 35%, transparent);
+  filter: blur(32px);
+  transition: background-color 600ms var(--ease-out);
+  /* Its own layer: the GPU blurs it, and the readiness lift/scale moves it without a repaint. */
+  will-change: transform, opacity;
+}
+
+/*
+ * The macOS panel: Morph is a liquid island in the middle of the screen (MorphIsland.tsx). The window is
+ * transparent around it and the app keeps its light tokens inside the island.
+ */
+html[data-shell="panel"] {
+  height: 100%;
+  overflow: hidden;
+}
+html[data-shell="panel"],
+html[data-shell="panel"] body {
+  background: transparent;
+}
+html[data-shell="panel"] body {
+  height: 100%;
+  overflow: hidden;
+}
+.island-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  will-change: transform;
+}
+/* The island's shadow (was drop-shadow(0 18px 28px …16%) drop-shadow(0 4px 8px …8%)): blur radius 28px ≈ blur(14px). */
+.island-shadow-far {
+  fill: rgb(26 26 25);
+  opacity: 0.16;
+  transform: translateY(18px);
+  filter: blur(14px);
+}
+.island-shadow-near {
+  fill: rgb(26 26 25);
+  opacity: 0.08;
+  transform: translateY(4px);
+  filter: blur(4px);
+}
+.island-scroll {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.island-scroll::-webkit-scrollbar {
+  display: none;
+}

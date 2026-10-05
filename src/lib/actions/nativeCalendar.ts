@@ -105,8 +105,14 @@ export async function syncItemToReminders(item: SavedItem): Promise<string | nul
   return reply.list;
 }
 
-/** Checks the card's tasks off in TickTick (through the Mac app). */
-export async function completeInTickTick(item: SavedItem): Promise<void> {
+/** Where a card's tasks live outside Morph, so checking it off here checks it off there too. */
+export function tasksAppFor(item: SavedItem): "TickTick" | "Reminders" | null {
+  if (!hasNativeCalendar()) return null;
+  return item.tickTick || item.tickTickAt ? "TickTick" : item.remindersAt ? "Reminders" : null;
+}
+
+/** Checks the card's tasks off in TickTick and Apple Reminders (through the Mac app). */
+export async function completeTasks(item: SavedItem): Promise<void> {
   const b = bridge();
   if (!b) throw new Error("Only in the Mac app");
   await b.postMessage({ action: "completeTasks", uid: uidFor(item) });
