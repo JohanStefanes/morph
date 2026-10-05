@@ -36,10 +36,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         inbox.start()
         self.inbox = inbox
-        let server = ShortcutServer { [weak inbox] text in
-            guard let inbox else { return [:] }
-            return try await inbox.direct(text)
-        }
+        let server = ShortcutServer(
+            ingest: { [weak inbox] text in
+                guard let inbox else { return [:] }
+                return try await inbox.direct(text)
+            },
+            call: { [weak panel] action, args in
+                guard let panel else { return Data("null".utf8) }
+                return try await panel.call(action, args: args)
+            }
+        )
         server.start()
         shortcutServer = server
         TickTickSync.onRefresh = { [weak panel] done, mirror in panel?.report(done: done, mirror: mirror) }

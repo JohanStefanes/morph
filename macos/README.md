@@ -67,6 +67,8 @@ the iPhone, the direct step works from anywhere with internet. Run the script ag
 installing it: it picks up the Tailscale name, or pass `--host <name>`. Without Tailscale, the
 direct step only works on the same Wi-Fi, and the inbox covers everything else.
 
+The same server, with the same key, answers the [MCP server](../README.md#claude-mcp) on `POST /api`.
+
 It stays between your own devices: no servers, no costs. The Mac has to be awake for either step
 to be filed. Requests without the key are refused, and `~/Library/Logs/Morph/shortcut.log` records
 what came in. The first time, iOS asks whether Shortcuts may use the local network; allow it.

@@ -98,6 +98,28 @@ The actions sit in the card's footer and appear on a saved row when you hover it
 
 URL flags: `?debug=1` shows every probability; `?demo=1&loop=1` plays a scripted demo.
 
+## Claude (MCP)
+
+Claude can use Morph too: add cards, find them, change them, check them off and delete them. The MCP server in [`mcp/`](mcp/server.ts) talks to the menu bar app (through the same local server as the iPhone Shortcut, with its key), so the Mac app has to be running.
+
+```bash
+claude mcp add --scope user morph -- bun run /path/to/morph/mcp/server.ts
+```
+
+For Claude Desktop, add the same command to `claude_desktop_config.json` (`"command": "bun", "args": ["run", "/path/to/morph/mcp/server.ts"]`).
+
+| Tool | Does |
+| --- | --- |
+| `morph_add` | Saves a line of text as the card Morph picks, as if you typed it (on to TickTick or Reminders) |
+| `morph_preview` | Shows which card some text would become, without saving |
+| `morph_list` | Saved cards with their ids; filter by type, text, or a date range |
+| `morph_update` | Replaces a card's text; its tasks and Outlook event follow |
+| `morph_done` | Checks cards off here and in TickTick or Reminders |
+| `morph_delete` | Deletes cards and their tasks and Outlook event (Morph shows Undo for a few seconds) |
+| `morph_expenses` | Expenses per month and category |
+
+`MORPH_KEY` and `MORPH_URL` (default `http://127.0.0.1:3939`) override the key and address, e.g. to reach the Mac over Tailscale.
+
 ## How it works
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Keystroke, debounced hook, server route, classifier, decide, gate signals, parse, card" width="820"></p>

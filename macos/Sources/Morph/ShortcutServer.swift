@@ -4,19 +4,24 @@ import SystemConfiguration
 /// A tiny HTTP server for the iPhone Shortcut: `POST /add` with `{"text": "…"}` and the header
 /// `Authorization: Bearer <key>` saves the text as the card Morph would pick, exactly as if it
 /// had been typed into the panel, and answers `{"message": "Reminder: Call the bank · …"}`.
+/// `POST /api` with `{"action": "list", "args": {…}}` and the same key is for the Morph MCP server
+/// (mcp/): it runs the action on the saved list and answers `{"ok": true, "result": …}`.
 /// `GET /ping` answers without a key, and `GET /ticktick/callback` finishes connecting TickTick.
 /// Listens on `ShortcutPort` (3939) on the local network.
 @MainActor
 final class ShortcutServer {
     typealias Ingest = (String) async throws -> [String: Any]
+    typealias Call = (String, String) async throws -> Data
 
     private let ingest: Ingest
+    private let call: Call
     private var listener: Int32 = -1
     private var source: DispatchSourceRead?
     private static let queue = DispatchQueue(label: "morph.shortcut-server", attributes: .concurrent)
 
-    init(ingest: @escaping Ingest) {
+    init(ingest: @escaping Ingest, call: @escaping Call) {
         self.ingest = ingest
+        self.call = call
     }
 
     /// The secret the Shortcut sends; made once and kept in UserDefaults.
@@ -133,6 +138,9 @@ final class ShortcutServer {
             let query = Dictionary((parts?.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
             return Self.page(await TickTickSync.finishSignIn(query))
         }
+        if request.method == "POST", parts?.path == "/api" {
+            return await api(request)
+        }
         let (status, json) = await handle(request)
         return Self.response(status, json)
     }
@@ -162,6 +170,28 @@ final class ShortcutServer {
         }
     }
 
+    /// One action for the MCP server. The page's JSON goes back as `result` without being re-read.
+    private func api(_ request: Request) async -> Data {
+        guard request.headers["authorization"] == "Bearer \(Self.key)" else {
+            return Self.response(401, ["ok": false, "message": "Wrong key."])
+        }
+        guard let body = try? JSONSerialization.jsonObject(with: request.body) as? [String: Any],
+              let action = body["action"] as? String
+        else { return Self.response(400, ["ok": false, "message": "Expected {\"action\": …, \"args\": {…}}"]) }
+        let args = body["args"].flatMap { try? JSONSerialization.data(withJSONObject: $0) }.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        do {
+            let result = try await call(action, args)
+            Self.log("api \(action)")
+            let json = Data(#"{"ok":true,"result":"#.utf8) + result + Data("}".utf8)
+            return Self.response(200, raw: json)
+        } catch {
+            // WKWebView wraps the page's error; its message is the part worth showing.
+            let message = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String ?? error.localizedDescription
+            Self.log("api \(action) failed: \(message)")
+            return Self.response(400, ["ok": false, "message": message])
+        }
+    }
+
     /// `{"text": "…"}`, or the body as plain text (what Shortcuts sends for a "File" body).
     private nonisolated static func text(from body: Data) -> String {
         if let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any], let text = json["text"] as? String {
@@ -180,7 +210,10 @@ final class ShortcutServer {
     }
 
     private static func response(_ status: Int, _ json: [String: Any]) -> Data {
-        let body = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8)
+        response(status, raw: (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8))
+    }
+
+    private static func response(_ status: Int, raw body: Data) -> Data {
         let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 503: "Service Unavailable"][status] ?? "OK"
         var head = "HTTP/1.1 \(status) \(reason)\r\n"
         head += "Content-Type: application/json; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"

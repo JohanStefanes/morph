@@ -219,15 +219,28 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
     /// Saves `text` as a card through the page (see `ingest` in Morph.tsx), loading it first
     /// if it hasn't loaded yet. For the iPhone Shortcut.
     func ingest(_ text: String, writtenAt: Date? = nil) async throws -> [String: Any] {
+        try await waitForPage()
+        let script = "if (!window.morphIngest) throw new Error('the page is still starting'); return await window.morphIngest(text, writtenAt ?? undefined);"
+        let arguments: [String: Any] = ["text": text, "writtenAt": writtenAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()]
+        let result = try await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: .page)
+        return result as? [String: Any] ?? [:]
+    }
+
+    /// Runs `action` on the saved list through the page (`window.morphApi` in Morph.tsx), for the
+    /// Morph MCP server. Answers with the JSON the page returns.
+    func call(_ action: String, args: String) async throws -> Data {
+        try await waitForPage()
+        let script = "if (!window.morphApi) throw new Error('the page is still starting'); return JSON.stringify(await window.morphApi(action, JSON.parse(args)) ?? null);"
+        let result = try await webView.callAsyncJavaScript(script, arguments: ["action": action, "args": args], contentWorld: .page)
+        return Data((result as? String ?? "null").utf8)
+    }
+
+    private func waitForPage() async throws {
         loadIfNeeded()
         for _ in 0..<60 where !hasLoadedOnce {
             try await Task.sleep(for: .milliseconds(500))
         }
         guard hasLoadedOnce else { throw ShortcutError(message: "Morph is still starting. Try again in a moment.") }
-        let script = "if (!window.morphIngest) throw new Error('the page is still starting'); return await window.morphIngest(text, writtenAt ?? undefined);"
-        let arguments: [String: Any] = ["text": text, "writtenAt": writtenAt.map { $0.timeIntervalSince1970 * 1000 } ?? NSNull()]
-        let result = try await webView.callAsyncJavaScript(script, arguments: arguments, contentWorld: .page)
-        return result as? [String: Any] ?? [:]
     }
 
     struct ShortcutError: LocalizedError {

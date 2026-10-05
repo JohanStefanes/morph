@@ -36,6 +36,10 @@ import {
   syncItemToReminders,
 } from "@/lib/actions/nativeCalendar";
 import { applyTasksDone, applyTickTickMirror, type MirroredTask } from "@/lib/actions/tickTickMirror";
+import { markDone } from "@/lib/actions/markDone";
+import { describeItem, listFilterSchema, listItems } from "@/lib/agentApi";
+import { summarizeExpenses } from "@/lib/expenses";
+import { z } from "zod";
 
 const subscribeNoop = () => () => {};
 
@@ -111,6 +115,16 @@ async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]>
   return places.filter((x): x is string => typeof x === "string");
 }
 
+/** The card Morph would pick for `text` with nobody to choose: the leading guess, or a note. */
+async function pickCard(text: string, ref?: Date) {
+  const result = await classify(text, new AbortController().signal);
+  const ui = rawState(result);
+  const intent: CardIntent = ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[0] : "note";
+  const gated = gateSignals(neutralGated, result, registry[intent].signals);
+  const { summary } = derive(intent, text, gated, ref);
+  return { intent, gated, summary };
+}
+
 /**
  * Saves `text` as the card Morph would pick for it, without the UI: what the iPhone Shortcut
  * sends through the Mac app (macos/ShortcutServer), directly or via the Reminders inbox. An
@@ -118,24 +132,38 @@ async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]>
  * offline counts from then, not from when the Mac got it.
  */
 async function ingest(text: string, toObsidian: boolean, writtenAt = Date.now()) {
-  const result = await classify(text, new AbortController().signal);
-  const ui = rawState(result);
-  const intent: CardIntent = ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[0] : "note";
-  const gated = gateSignals(neutralGated, result, registry[intent].signals);
-  const ref = new Date(writtenAt);
-  const { summary } = derive(intent, text, gated, ref);
+  const { intent, gated, summary } = await pickCard(text, new Date(writtenAt));
   const saved: SavedItem = {
     id: newId(),
     intent,
     summary,
     text,
     createdAt: writtenAt,
-    dueAt: dueAtFor(intent, parseFor(intent, text, { ref }), writtenAt),
+    dueAt: dueAtFor(intent, parseFor(intent, text, { ref: new Date(writtenAt) }), writtenAt),
     firedAt: null,
     category: intent === "expense" ? (gated.expenseCategory ?? "other") : null,
   };
   savedItems.update((list) => [saved, ...list]);
   const savedTo = await sendOut(saved, toObsidian);
+  return { card: registry[intent].label, summary, savedTo };
+}
+
+/** Rewrites a saved card from new text, like editing it in the shell: same card id, read again, sent out again. */
+async function reingest(item: SavedItem, text: string, toObsidian: boolean) {
+  const { intent, gated, summary } = await pickCard(text);
+  const now = Date.now();
+  const saved: SavedItem = {
+    ...item,
+    intent,
+    summary,
+    text,
+    dueAt: dueAtFor(intent, parseFor(intent, text), now),
+    firedAt: null,
+    category: intent === "expense" ? (gated.expenseCategory ?? item.category ?? "other") : null,
+    tickTick: null,
+  };
+  savedItems.update((list) => list.map((x) => (x.id === item.id ? saved : x)));
+  const savedTo = await sendOut(saved, toObsidian && !item.obsidianAt);
   return { card: registry[intent].label, summary, savedTo };
 }
 
@@ -342,6 +370,65 @@ export function Morph() {
       },
     });
   });
+
+  // The Mac app calls this for the Morph MCP server (mcp/), through ShortcutServer's `POST /api`.
+  useEffect(() => {
+    if (flags.demo) return;
+    const label = (type: CardIntent) => registry[type].label;
+    const find = (ids: unknown) => {
+      const wanted = z.array(z.number()).min(1).parse(Array.isArray(ids) ? ids : [ids]);
+      const items = savedItems.getSnapshot();
+      const found = wanted.map((id) => items.find((x) => x.id === id));
+      const missing = wanted.filter((_, i) => !found[i]);
+      if (missing.length) throw new Error(`No saved card with id ${missing.join(", ")}`);
+      return found as SavedItem[];
+    };
+    const api = async (action: string, args: Record<string, unknown> = {}): Promise<unknown> => {
+      switch (action) {
+        case "add":
+          return ingest(z.string().trim().min(1).parse(args.text), toObsidian);
+        case "preview": {
+          // The card `add` would save, without saving it.
+          const text = z.string().trim().min(1).parse(args.text);
+          const { intent, gated, summary } = await pickCard(text);
+          const now = Date.now();
+          const draft: SavedItem = { id: 0, intent, summary, text, createdAt: now, dueAt: dueAtFor(intent, parseFor(intent, text), now), category: intent === "expense" ? (gated.expenseCategory ?? "other") : null };
+          const card = describeItem(draft, label);
+          return { type: card.type, label: card.label, summary: card.summary, when: card.when, allDay: card.allDay, category: card.category };
+        }
+        case "list":
+          return listItems(savedItems.getSnapshot(), listFilterSchema.parse(args), label);
+        case "update": {
+          const [item] = find(args.id);
+          return reingest(item, z.string().trim().min(1).parse(args.text), toObsidian);
+        }
+        case "done": {
+          const items = find(args.ids);
+          await markDone(items);
+          const now = savedItems.getSnapshot();
+          return items.map((x) => ({ id: x.id, summary: x.summary, done: Boolean(now.find((y) => y.id === x.id)?.doneAt) || !now.some((y) => y.id === x.id) }));
+        }
+        case "delete": {
+          const items = find(args.ids);
+          items.forEach((x) => remove(x));
+          return items.map((x) => ({ id: x.id, summary: x.summary, deleted: true }));
+        }
+        case "expenses":
+          return summarizeExpenses(savedItems.getSnapshot());
+        default:
+          throw new Error(`Unknown action: ${action}`);
+      }
+    };
+    const w = window as unknown as { morphApi?: typeof api };
+    // Plain messages for the agent: "id: expected number", not Zod's JSON.
+    w.morphApi = (action, args) =>
+      api(action, args).catch((e: unknown) => {
+        throw e instanceof z.ZodError ? new Error(z.prettifyError(e)) : e;
+      });
+    return () => {
+      delete w.morphApi;
+    };
+  }, [flags.demo, toObsidian, remove]);
 
   const pick = (picked: CardIntent) => {
     let t = text;
