@@ -46,6 +46,8 @@ const INTENTS: [string, IntentKey][] = [
   ["Tage bis Weihnachten", "countdown"],
   ["wie spät ist es in Tokio", "timezone"],
   ["wie ist das Wetter morgen in Zürich", "weather"],
+  ["was heisst Bahnhof auf Englisch", "translate"],
+  ["übersetze guten Morgen ins Französische", "translate"],
   ["würfle 2d6", "random"],
   ["Münze werfen", "random"],
   ["12 Bücher lesen dieses Jahr, 4 geschafft", "goal"],

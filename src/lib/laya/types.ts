@@ -18,6 +18,7 @@ export const INTENT_KEYS = [
   "countdown",
   "timezone",
   "weather",
+  "translate",
   "random",
   "goal",
   "note",

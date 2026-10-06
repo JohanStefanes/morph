@@ -4,6 +4,7 @@ import {
   CloudSun,
   Dices,
   Globe,
+  Languages,
   Target,
   Bell,
   Briefcase,
@@ -32,12 +33,14 @@ import { UNIT_LABELS } from "@/lib/parse/convert";
 import { formatClock } from "@/lib/parse/timer";
 import { describeRandom } from "@/lib/parse/random";
 import { formatIn } from "@/lib/parse/timezone";
+import { languageName } from "@/lib/parse/translate";
 import type { GatedSignals } from "@/lib/signals";
 import { CalcCard } from "./CalcCard";
 import { CountdownCard } from "./CountdownCard";
 import { GoalCard } from "./GoalCard";
 import { RandomCard } from "./RandomCard";
 import { TimezoneCard } from "./TimezoneCard";
+import { TranslateCard } from "./TranslateCard";
 import { WeatherCard } from "./WeatherCard";
 import { ColorPicker } from "./ColorPicker";
 import { ContactCard } from "./ContactCard";
@@ -238,6 +241,14 @@ export const registry: Registry = {
     signals: [],
     summary: (d) => [d.place ? `Weather in ${d.place}` : "Weather", d.day !== "now" && d.day].filter(Boolean).join(" · "),
     Component: WeatherCard,
+  },
+  translate: {
+    label: "Translation",
+    example: "translate good morning to french",
+    icon: Languages,
+    signals: [],
+    summary: (d) => [d.text ? `“${d.text}”` : "Translate", d.to && `in ${languageName(d.to)}`].filter(Boolean).join(" "),
+    Component: TranslateCard,
   },
   random: {
     label: "Random",

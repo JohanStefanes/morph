@@ -352,3 +352,16 @@ describe("weather", () => {
     expect(skyFor(95).sky).toBe("storm");
   });
 });
+
+import { parseTranslate } from "@/lib/parse/translate";
+
+describe("translate", () => {
+  test("translate X to Y", () => expect(parseTranslate("translate good morning to french")).toEqual({ text: "good morning", to: "fr" }));
+  test("keeps case", () => expect(parseTranslate("Translate: Where is the station? into Italian")).toEqual({ text: "Where is the station", to: "it" }));
+  test("last language wins", () => expect(parseTranslate("translate 'go to bed' to german")).toEqual({ text: "go to bed", to: "de" }));
+  test("how do you say", () => expect(parseTranslate("how do you say thank you in japanese?")).toEqual({ text: "thank you", to: "ja" }));
+  test("what does X mean", () => expect(parseTranslate("what does merci mean in english")).toEqual({ text: "merci", to: "en" }));
+  test("German", () => expect(parseTranslate("was heisst Bahnhof auf Englisch")).toEqual({ text: "Bahnhof", to: "en" }));
+  test("ins Französische", () => expect(parseTranslate("übersetze guten Morgen ins Französische")).toEqual({ text: "guten Morgen", to: "fr" }));
+  test("no language", () => expect(parseTranslate("translate Grüezi mitenand")).toEqual({ text: "Grüezi mitenand", to: null }));
+});

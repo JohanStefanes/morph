@@ -2,6 +2,7 @@ import type { CardIntent } from "@/lib/laya/types";
 import type { ParsedMap } from "@/lib/parse";
 import { formatAmount } from "@/lib/parse/common";
 import { UNIT_LABELS } from "@/lib/parse/convert";
+import { translationKey, translations } from "@/lib/parse/translate";
 import type { IcsEvent } from "./ics";
 import type { VCardContact } from "./vcf";
 
@@ -118,6 +119,10 @@ export function copyTextFor<K extends CardIntent>(intent: K, data: ParsedMap[K],
     }
     case "link":
       return (data as ParsedMap["link"]).url ?? summary;
+    case "translate": {
+      const d = data as ParsedMap["translate"];
+      return translations.get(translationKey(d.text, d.to))?.text ?? d.text ?? summary;
+    }
     case "contact": {
       const d = data as ParsedMap["contact"];
       return [d.name, d.phone, d.email].filter(Boolean).join("\n") || summary;

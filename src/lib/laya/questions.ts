@@ -41,6 +41,7 @@ export const questions = {
     countdown: "Counting the days until a future date, holiday or event",
     timezone: "Converting a time of day between time zones or cities, or asking the time somewhere",
     weather: "Asking about the weather, temperature or forecast somewhere",
+    translate: "Asking to translate a word or sentence into another language",
     random: "Asking for a random result: rolling dice, flipping a coin, a random number or letting chance pick",
     goal: "Tracking progress toward a numeric target, such as 4 of 12 books read or money saved",
     note: "Writing a thought, idea or note that is none of the above",
