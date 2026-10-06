@@ -26,6 +26,8 @@ export const MOCK_MODEL = "laya-offline";
 const has = (re: RegExp, t: string) => re.test(t);
 
 const DATE_WORDS = /\b(today|tonight|tomorrow|tmrw|mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?|next week|this week|noon|midnight|morning|evening|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/;
+/** Swiss numeric dates: "15.11.", "15.11.2026"; a range ("30.11–2.12.") ends in one. */
+const DOTTED_DATE = /(?<![\d.])\d{1,2}\.\d{1,2}\./;
 const GATHER = /\b(dinner|lunch|breakfast|brunch|coffee|meeting|meet|call|sync|standup|party|drinks|date|catch ?up|interview|appointment|hangout|1:1|session with|with [a-z]+)\b/;
 const UNIT = "(meilen|fuss|fuß|zoll|tassen?|pfund|gramm|grad|zentimeter|km|kms|kilomet(er|re)s?|mi|miles?|m|met(er|re)s?|cm|mm|ft|feet|foot|in|inch(es)?|yd|yards?|kg|kgs|kilos?|g|grams?|lbs?|pounds?|oz|ounces?|l|lit(er|re)s?|ml|gal(lons?)?|cups?|°?c|°?f|celsius|fahrenheit|kelvin|mph|kph|km/h)";
 const CONVERT_FULL = new RegExp(`\\d\\s*${UNIT}\\s+(to|in|into|as|nach|zu|auf)\\s+${UNIT}\\b`);
@@ -162,7 +164,7 @@ function intentScores(raw: string): Scores {
   if (has(DE.note, t) || has(/\brandom (thought|idea|note)\b/, t)) add("note", 2);
   if (has(DE.color, t)) add("color", words.length <= 3 ? 4 : 2.5);
   // "Migros 64.50", "coffee 5.20": a short label with a price is an expense.
-  if (has(/\d+[.,]\d{2}(?!\d)/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t)) add("expense", 4);
+  if (has(/\d+[.,]\d{2}(?![\d.])/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t) && !has(DOTTED_DATE, t)) add("expense", 4);
   if (has(DE.merchant, t) && num) add("expense", 3);
 
   const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
@@ -173,6 +175,8 @@ function intentScores(raw: string): Scores {
   const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
   if (has(DATE_WORDS, t) || has(DE.dateWords, t)) add("event", gather || words.length <= 6 ? 2.5 : 1);
   if (gather) add("event", 3);
+  // A written-out date ("15.11. Schuler catalogue goes live") is something happening that day.
+  if (has(DOTTED_DATE, t)) add("event", 4.5);
   if (has(/\b(on|over|via) (zoom|meet|teams|facetime)\b/, t)) add("event", 2);
   if (has(/\b(i think|i feel|felt|feeling|thinking|wonder|realized|idea|thought|maybe we)\b/, t)) add("note", 2);
   if (words.length >= 8) add("note", 3);

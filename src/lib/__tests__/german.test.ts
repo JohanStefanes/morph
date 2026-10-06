@@ -78,6 +78,46 @@ describe("German: dates", () => {
   test("übermorgen", () => expect(findDate("übermorgen Meeting", REF)!.start.getDate()).toBe(25));
   test("am Freitag um 14 Uhr", () => expect(findDate("Termin am Freitag um 14 Uhr", REF)!.start).toEqual(new Date(2026, 8, 25, 14, 0)));
   test("English still wins for English", () => expect(findDate("tomorrow 8pm", REF)!.start).toEqual(new Date(2026, 8, 24, 20, 0)));
+  test("15.11. is this year's 15 November", () => {
+    const d = findDate("15.11. Schuler online catalogue goes live", REF)!;
+    expect(d.start).toEqual(new Date(2026, 10, 15));
+    expect(d.hasTime).toBe(false);
+    expect(d.text).toBe("15.11.");
+  });
+  test("a past day without a year is next year's", () => expect(findDate("01.02. Ski", REF)!.start).toEqual(new Date(2027, 1, 1)));
+  test("full year", () => expect(findDate("Termin 3.1.2027", REF)!.start).toEqual(new Date(2027, 0, 3)));
+  test("ranges", () => {
+    const a = findDate("30.11–2.12. Germann auction", REF)!;
+    expect([a.start, a.end]).toEqual([new Date(2026, 10, 30), new Date(2026, 11, 2)]);
+    const b = findDate("19.–22.11. viewing", REF)!;
+    expect([b.start, b.end]).toEqual([new Date(2026, 10, 19), new Date(2026, 10, 22)]);
+  });
+  test("a time right after the date", () => {
+    expect(findDate("15.11. 18:00 Apéro", REF)!.start).toEqual(new Date(2026, 10, 15, 18, 0));
+    expect(findDate("Zahnarzt 15.11. um 9 Uhr", REF)!.start).toEqual(new Date(2026, 10, 15, 9, 0));
+  });
+  test("not a date", () => {
+    expect(findDate("31.02. bad", REF)).toBeNull();
+    expect(findDate("Migros 64.50", REF)).toBeNull();
+  });
+});
+
+describe("German: written-out dates are events", () => {
+  const CASES: [string, IntentKey][] = [
+    ["15.11. Schuler online catalogue goes live", "event"],
+    ["30.11–2.12. Germann auction", "event"],
+    ["03.12. Koller Prints & Multiples", "event"],
+    ["15.11. Zahnarzt", "event"],
+    ["Migros 64.50", "expense"],
+  ];
+  for (const [text, intent] of CASES) {
+    test(`${text} → ${intent}`, () => {
+      const r = mockClassify(text).intent;
+      expect(r.value).toBe(intent);
+      expect(r.confidence).toBeGreaterThan(0.7);
+    });
+  }
+  test("title drops the date", () => expect(parseEvent("15.11. Schuler online catalogue goes live", REF).title).toBe("Schuler online catalogue goes live"));
 });
 
 describe("German: parsers", () => {
