@@ -203,7 +203,12 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
           </div>
         </motion.div>
 
-        <motion.div layout="position" className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        {/* Taller details are laid out at once while this row is still on its way down: it covers them, and all below it, until it arrives. */}
+        <motion.div
+          layout="position"
+          data-footer
+          className="relative z-10 flex min-h-8 flex-wrap items-center justify-between gap-2 bg-inherit before:absolute before:-inset-x-6 before:top-0 before:-z-10 before:h-[100vh] before:bg-inherit"
+        >
           {ghost ? (
             <span className="text-muted-foreground flex items-center gap-1.5 text-[13px] font-medium">
               <Kbd>Tab</Kbd> to keep as {def.label.toLowerCase()}
