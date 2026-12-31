@@ -124,4 +124,3 @@ export const QUESTION_COUNT = Object.keys(questions).length;
 export const signalQuestions = Object.fromEntries(
   Object.entries(questions).filter(([id]) => id !== "intent" && id !== "readiness"),
 ) as Omit<typeof questions, "intent" | "readiness">;
-export const SIGNAL_QUESTION_COUNT = Object.keys(signalQuestions).length;
