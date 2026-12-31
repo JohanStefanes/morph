@@ -5,7 +5,7 @@ import { Slider } from "@/components/ui/slider";
 import { hexToOklch, shades, withLightness } from "@/lib/color";
 import type { ColorData } from "@/lib/parse/color";
 import { cn } from "@/lib/utils";
-import { Field, HeroNumber, Meta, Missing, useStage } from "./shared";
+import { Field, Meta, Missing, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function ColorPicker({ data, interactive }: CardProps<ColorData>) {
@@ -24,6 +24,7 @@ export function ColorPicker({ data, interactive }: CardProps<ColorData>) {
   const baseL = hexToOklch(base)?.l ?? 0.6;
   const hex = lightness === null ? base : withLightness(base, lightness);
   useStage(data.hex ? { hex } : {});
+  useHero(data.hex ? { text: hex.toUpperCase(), size: "value" } : { text: "—", size: "value", muted: true });
 
   if (!data.hex) {
     return (
@@ -37,8 +38,7 @@ export function ColorPicker({ data, interactive }: CardProps<ColorData>) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Field index={0} className="flex flex-col gap-1">
-        <HeroNumber className="uppercase">{hex}</HeroNumber>
+      <Field index={0}>
         <Meta className="capitalize">{data.name ?? (data.source === "mood" ? "Picked from the mood" : data.source?.toUpperCase())}</Meta>
       </Field>
 

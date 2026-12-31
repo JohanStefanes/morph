@@ -1,9 +1,23 @@
 "use client";
 
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun, Umbrella, Wind, type LucideIcon } from "lucide-react";
+import {
+  Cloud,
+  CloudDrizzle,
+  CloudFog,
+  CloudLightning,
+  CloudMoon,
+  CloudRain,
+  CloudSnow,
+  CloudSun,
+  Moon,
+  Sun,
+  Umbrella,
+  Wind,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { localPlace, skyFor, type Sky, type WeatherData, type WeatherReport } from "@/lib/parse/weather";
-import { Chip, Field, HeroNumber, Meta, Missing, useStage } from "./shared";
+import { Chip, Field, Meta, Missing, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 const SKY_ICON: Record<Sky, LucideIcon> = {
@@ -33,27 +47,22 @@ function dayName(date: string, first: string) {
 function Forecast({ report, days }: { report: WeatherReport; days: WeatherReport["days"] }) {
   const first = report.days[0].date;
   return (
-    <div className="flex flex-col gap-3">
-      <Field index={0}>
-        <Chip>{report.place}</Chip>
-      </Field>
-      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-        {days.map((d, i) => {
-          const { sky, label } = skyFor(d.code);
-          const Icon = SKY_ICON[sky];
-          return (
-            <Field key={d.date} index={i + 1} className="flex min-w-0 flex-col items-center gap-1 text-center">
-              <Meta>{dayName(d.date, first)}</Meta>
-              <Icon className="size-6 text-ink-2" aria-label={label} />
-              <span className="font-medium tabular-nums">{`${deg(d.max)} / ${deg(d.min)}`}</span>
-              <Meta className="flex items-center gap-1">
-                <Umbrella className="size-3" aria-hidden />
-                {`${Math.round(d.rain)}%`}
-              </Meta>
-            </Field>
-          );
-        })}
-      </div>
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+      {days.map((d, i) => {
+        const { sky, label } = skyFor(d.code);
+        const Icon = SKY_ICON[sky];
+        return (
+          <Field key={d.date} index={i + 1} className="flex min-w-0 flex-col items-center gap-1 text-center">
+            <Meta>{dayName(d.date, first)}</Meta>
+            <Icon className="text-ink-2 size-6" aria-label={label} />
+            <span className="font-medium tabular-nums">{`${deg(d.max)} / ${deg(d.min)}`}</span>
+            <Meta className="flex items-center gap-1">
+              <Umbrella className="size-3" aria-hidden />
+              {`${Math.round(d.rain)}%`}
+            </Meta>
+          </Field>
+        );
+      })}
     </div>
   );
 }
@@ -99,6 +108,10 @@ export function WeatherCard({ data }: CardProps<WeatherData>) {
   const live = data.day === "now" && data.span <= 1;
   useStage(report && first ? { sky: skyFor(live ? report.current.code : first.code).sky, night: live && !report.current.isDay } : {});
 
+  const temp = report && first && (live ? deg(report.current.temp) : `${deg(first.max)} / ${deg(first.min)}`);
+  // The place stands in until its weather is there, and heads a forecast of several days.
+  useHero(temp && data.span <= 1 ? { text: temp, size: "value" } : place ? { text: report?.place ?? place } : null);
+
   if (!place) {
     return (
       <Field index={0}>
@@ -109,7 +122,7 @@ export function WeatherCard({ data }: CardProps<WeatherData>) {
   if (state.status === "loading") {
     return (
       <Field index={0}>
-        <Missing>Checking the weather in {place}…</Missing>
+        <Missing>Checking the weather…</Missing>
       </Field>
     );
   }
@@ -124,7 +137,7 @@ export function WeatherCard({ data }: CardProps<WeatherData>) {
   if (!r) {
     return (
       <Field index={0}>
-        <Missing>No place called “{place}” found</Missing>
+        <Missing>No place with this name found</Missing>
       </Field>
     );
   }
@@ -139,24 +152,19 @@ export function WeatherCard({ data }: CardProps<WeatherData>) {
   const Icon = (showNow && !r.current.isDay && NIGHT_ICON[sky]) || SKY_ICON[sky];
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <Field index={0} className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <Icon className="size-8 text-ink-2" aria-hidden />
-          <HeroNumber>{showNow ? deg(r.current.temp) : `${deg(day.max)} / ${deg(day.min)}`}</HeroNumber>
-        </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <Field index={0} className="flex items-center gap-2">
+        <Icon className="text-ink-2 size-5" aria-hidden />
         <Meta>
           {label}
           {showNow ? ` · feels like ${deg(r.current.feels)}` : data.day === "tomorrow" ? " tomorrow" : " today"}
         </Meta>
       </Field>
-      <Field index={1} className="flex flex-col items-end gap-2">
+      <Field index={1} className="flex flex-wrap gap-2">
         <Chip>{r.place}</Chip>
-        <div className="flex flex-wrap justify-end gap-2">
-          {showNow && <Chip>{`${deg(day.max)} / ${deg(day.min)}`}</Chip>}
-          <Chip icon={Umbrella}>{`${Math.round(day.rain)}%`}</Chip>
-          {showNow && <Chip icon={Wind}>{`${Math.round(r.current.wind)} km/h`}</Chip>}
-        </div>
+        {showNow && <Chip>{`${deg(day.max)} / ${deg(day.min)}`}</Chip>}
+        <Chip icon={Umbrella}>{`${Math.round(day.rain)}%`}</Chip>
+        {showNow && <Chip icon={Wind}>{`${Math.round(r.current.wind)} km/h`}</Chip>}
       </Field>
     </div>
   );

@@ -2,26 +2,17 @@
 
 import { Mail, Phone } from "lucide-react";
 import type { ContactData } from "@/lib/parse/contact";
-import { Field, Missing } from "./shared";
+import { Field, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 export function ContactCard({ data }: CardProps<ContactData>) {
+  useHero({ text: data.name || "No name yet", muted: !data.name });
+
   return (
-    <div className="flex items-start gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <Field index={1}>
-          {data.name ? (
-            <h2 className="text-[28px] leading-8 font-semibold tracking-[-0.03em] break-words">{data.name}</h2>
-          ) : (
-            <Missing>No name yet</Missing>
-          )}
-        </Field>
-        <Field index={2} className="divide-border/70 flex flex-col divide-y">
-          <Row icon={Phone} value={data.phone} placeholder="No phone yet" />
-          <Row icon={Mail} value={data.email} placeholder="No email yet" mono />
-        </Field>
-      </div>
-    </div>
+    <Field className="divide-border/70 flex flex-col divide-y">
+      <Row icon={Phone} value={data.phone} placeholder="No phone yet" />
+      <Row icon={Mail} value={data.email} placeholder="No email yet" mono />
+    </Field>
   );
 }
 

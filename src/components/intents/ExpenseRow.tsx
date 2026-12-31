@@ -6,7 +6,7 @@ import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/laya/types";
 import { formatAmount } from "@/lib/parse/common";
 import type { ExpenseData } from "@/lib/parse/expense";
 import { CATEGORY_ICON, CATEGORY_LABEL } from "./icons";
-import { AnimatedNumber, DraftContext, Field, HeroNumber, IconSwap, Missing, Placeholder } from "./shared";
+import { DraftContext, Field, IconSwap, Meta, Placeholder, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData>) {
@@ -14,20 +14,13 @@ export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData
   const draft = useContext(DraftContext);
   const category = picked ?? signals.expenseCategory ?? "other";
 
+  useHero(data.amount !== null ? { value: data.amount, format: (v) => formatAmount(v, data.currency) } : { text: "No amount yet", muted: true });
+
   return (
-    <div className="flex flex-col gap-2">
-      <Field index={0}>
-        {data.amount !== null ? (
-          <HeroNumber>
-            <AnimatedNumber value={data.amount} format={(v) => formatAmount(v, data.currency)} />
-          </HeroNumber>
-        ) : (
-          <Missing>No amount yet</Missing>
-        )}
-      </Field>
-      <Field index={1} className="flex min-w-0 flex-wrap items-center gap-2">
+    <div>
+      <Field className="flex min-w-0 flex-wrap items-center gap-2">
         {data.item ? (
-          <h2 className="text-muted-foreground text-[15px] leading-5 text-pretty break-words">{data.item}</h2>
+          <Meta className="text-pretty break-words">{data.item}</Meta>
         ) : (
           <Placeholder insert=" on ">Add what it was for</Placeholder>
         )}

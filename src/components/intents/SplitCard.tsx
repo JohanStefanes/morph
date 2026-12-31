@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAmount } from "@/lib/parse/common";
 import type { SplitData } from "@/lib/parse/split";
-import { AnimatedNumber, Field, HeroNumber, Meta, useStage } from "./shared";
+import { Field, Meta, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function SplitCard({ data, interactive }: CardProps<SplitData>) {
@@ -25,13 +25,11 @@ export function SplitCard({ data, interactive }: CardProps<SplitData>) {
   const each = n > 0 ? amount / n : 0;
 
   useStage({ people: n });
+  useHero({ value: each, format: (v) => formatAmount(v, data.currency) });
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <Field index={0} className="flex min-w-0 flex-col gap-1">
-        <HeroNumber>
-          <AnimatedNumber value={each} format={(v) => formatAmount(v, data.currency)} />
-        </HeroNumber>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <Field index={0}>
         <Meta>each</Meta>
       </Field>
       <div className="flex items-center gap-3">

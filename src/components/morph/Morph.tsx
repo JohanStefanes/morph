@@ -306,11 +306,12 @@ export function Morph() {
 
   // The page picks up a breath of the card's colour.
   const glow = meta && !ghost ? meta.tone : null;
+  const page = glow && `color-mix(in oklab, ${glow.bg} ${glow.ink === "#ffffff" ? 6 : 16}%, var(--background))`;
   useEffect(() => {
-    const page = document.body.style;
-    if (glow) page.setProperty("--page", `color-mix(in oklab, ${glow.bg} ${glow.ink === "#ffffff" ? 6 : 16}%, var(--background))`);
-    else page.removeProperty("--page");
-  }, [glow]);
+    // Not for a card that's only passing through while you type.
+    const id = setTimeout(() => document.body.style.setProperty("--page", page ?? ""), 150);
+    return () => clearTimeout(id);
+  }, [page]);
 
   const idle = !intent && ui.kind !== "choose";
   /** What the send button does right now; null while there's nothing to add. */

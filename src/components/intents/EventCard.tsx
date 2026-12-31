@@ -7,7 +7,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClashes } from "@/lib/actions/nativeCalendar";
 import type { EventData } from "@/lib/parse/event";
-import { Chip, Field, formatWhen, IconSwap, Missing, Placeholder, useStage } from "./shared";
+import { Chip, Field, formatWhen, IconSwap, Placeholder, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function EventCard({ data, signals, interactive }: CardProps<EventData>) {
@@ -17,6 +17,7 @@ export function EventCard({ data, signals, interactive }: CardProps<EventData>) 
   const clashes = useClashes(data.title, date, data.hasTime);
 
   useStage({ date });
+  useHero({ text: data.title || "Untitled event", muted: !data.title });
 
   const mode = data.link ? "video_call" : signals.eventMode;
   const placeIcon = mode === "video_call" ? Video : mode === "phone_call" ? Phone : MapPin;
@@ -24,14 +25,6 @@ export function EventCard({ data, signals, interactive }: CardProps<EventData>) 
 
   return (
     <div className="flex flex-col gap-3">
-      <Field index={0}>
-        {data.title ? (
-          <h2 className="text-[28px] leading-8 font-semibold tracking-[-0.03em] text-balance">{data.title}</h2>
-        ) : (
-          <Missing>Untitled event</Missing>
-        )}
-      </Field>
-
       <Field index={1} className="flex flex-wrap items-center gap-2">
         <Popover>
           <PopoverTrigger asChild disabled={!interactive}>

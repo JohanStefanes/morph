@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Plus, type LucideIcon } from "lucide-react";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from "react";
+import type { Hero } from "@/lib/hero";
 import { spring, tween } from "@/lib/motion";
 import type { StageExtra } from "@/lib/stage/shapes";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,21 @@ export function useStage(extra: StageExtra) {
   useEffect(() => {
     report(extra);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in for `extra`, a new object every render
+  }, [key, report]);
+}
+
+/** Takes the main value from the details to the card, which draws it. */
+export const HeroContext = createContext<(hero: Hero | null) => void>(() => {});
+
+/** Hands the card its main value; null when there's none (a checklist, or a hint instead). */
+export function useHero(hero: Hero | null) {
+  const report = useContext(HeroContext);
+  // `format` changes what's shown too (a new currency), so the key holds its output.
+  const key = JSON.stringify(hero && "value" in hero ? [hero.value, hero.format(hero.value)] : hero);
+  // Before paint, so the value never lags behind the details.
+  useLayoutEffect(() => {
+    report(hero);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in for `hero`, a new object every render
   }, [key, report]);
 }
 
@@ -82,12 +98,11 @@ export function Chip({ icon: Icon, children, className }: { icon?: LucideIcon; c
   );
 }
 
-/** Fields stagger in 30ms apart; `layout="position"` stops text stretching during the morph. */
+/** Fields stagger in 30ms apart. They move at once when the value above them changes height, so the two never overlap. */
 export function Field({ index = 0, children, className }: { index?: number; children: ReactNode; className?: string }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
-      layout="position"
       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
       animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 + index * 0.03 }}
@@ -137,10 +152,6 @@ export function IconSwap({ icon: Icon, className, iconClassName = "size-4" }: { 
       </AnimatePresence>
     </span>
   );
-}
-
-export function HeroNumber({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[44px] leading-[48px] font-semibold tracking-[-0.04em] tabular-nums", className)}>{children}</div>;
 }
 
 export function Meta({ children, className }: { children: ReactNode; className?: string }) {

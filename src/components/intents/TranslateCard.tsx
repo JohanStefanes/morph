@@ -4,7 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LANGUAGES, languageName, translationKey, translations, type TranslateData, type Translation } from "@/lib/parse/translate";
-import { Chip, Field, Meta, Missing } from "./shared";
+import { Chip, Field, Meta, Missing, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 type State = { status: "loading" } | { status: "done"; translation: Translation } | { status: "error"; message: string };
@@ -52,6 +52,10 @@ export function TranslateCard({ data, interactive }: CardProps<TranslateData>) {
   const to = picked ?? data.to;
   const state = useTranslation(data.text, to);
 
+  // What you typed turns into its translation.
+  const translation = state.status === "done" ? state.translation : null;
+  useHero(!data.text ? null : translation ? { text: translation.text, lang: translation.to } : { text: data.text, muted: true });
+
   if (!data.text) {
     return (
       <Field index={0}>
@@ -66,18 +70,11 @@ export function TranslateCard({ data, interactive }: CardProps<TranslateData>) {
   return (
     <div className="flex flex-col gap-3">
       <Field index={0}>
-        <Meta className="line-clamp-2">{data.text}</Meta>
+        <Meta className="line-clamp-2">
+          {state.status === "loading" ? "Translating…" : state.status === "error" ? state.message : data.text}
+        </Meta>
       </Field>
-      <Field index={1} className="min-h-7">
-        {state.status === "loading" && <Missing>Translating…</Missing>}
-        {state.status === "error" && <Missing>{state.message}</Missing>}
-        {state.status === "done" && (
-          <p lang={state.translation.to} className="text-[28px] leading-8 font-semibold tracking-[-0.03em] text-balance">
-            {state.translation.text}
-          </p>
-        )}
-      </Field>
-      <Field index={2} className="flex flex-wrap items-center gap-2">
+      <Field index={1} className="flex flex-wrap items-center gap-2">
         {from && <Chip>{from}</Chip>}
         {from && <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden />}
         <Select value={shownTo ?? ""} onValueChange={setPicked} disabled={!interactive}>

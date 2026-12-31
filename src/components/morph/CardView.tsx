@@ -2,12 +2,13 @@
 
 import { AnimatePresence, motion, type MotionValue, useReducedMotion, useTransform } from "motion/react";
 import { registry } from "@/components/intents/registry";
-import { IconSwap, StageContext } from "@/components/intents/shared";
-import { useCallback, useState } from "react";
-import type { BadgeSpec } from "@/components/intents/types";
+import { AnimatedNumber, HeroContext, IconSwap, StageContext } from "@/components/intents/shared";
+import { type ComponentType, useCallback, useState } from "react";
+import type { BadgeSpec, CardProps } from "@/components/intents/types";
 import { Badge } from "@/components/ui/badge";
 import { Kbd } from "@/components/ui/kbd";
 import type { CardIntent } from "@/lib/laya/types";
+import { type Hero, type HeroState, turnInto } from "@/lib/hero";
 import { spring, tween } from "@/lib/motion";
 import type { ParsedMap } from "@/lib/parse";
 import type { GatedSignals } from "@/lib/signals";
@@ -34,13 +35,48 @@ type Props<K extends CardIntent> = {
   edge: string | null;
 };
 
+type BodyProps = { intent: CardIntent; data: ParsedMap[CardIntent]; signals: GatedSignals };
+const ignore = () => {};
+
+const TEXT_SIZE = {
+  value: "text-[44px] leading-[48px] tracking-[-0.04em] tabular-nums",
+  title: "text-[28px] leading-8 tracking-[-0.03em]",
+  note: "text-[22px] leading-7 tracking-[-0.03em]",
+};
+
+function HeroValue({ hero }: { hero: Hero }) {
+  if ("value" in hero) {
+    return (
+      <h2 className={cn("font-semibold", TEXT_SIZE.value)}>
+        <AnimatedNumber value={hero.value} format={hero.format} />
+      </h2>
+    );
+  }
+  return (
+    <h2 className={cn("font-semibold text-pretty [overflow-wrap:anywhere]", TEXT_SIZE[hero.size ?? "title"], hero.muted && "text-muted-foreground")}>
+      <span lang={hero.lang} role={hero.role} aria-live={hero.role && "off"}>
+        {hero.text}
+      </span>
+    </h2>
+  );
+}
+
+/** A card's details. They come in with the crossfade around them, so their own entrances only play for fields added later. */
+function Details({ intent, data, signals, interactive }: BodyProps & { interactive: boolean }) {
+  const Body = registry[intent].Component as ComponentType<CardProps<ParsedMap[CardIntent]>>;
+  return (
+    <AnimatePresence initial={false}>
+      <Body key="details" data={data} signals={signals} interactive={interactive} />
+    </AnimatePresence>
+  );
+}
+
 export function CardView<K extends CardIntent>({ intent, data, signals, readiness, ghost, editing, uid, edge }: Props<K>) {
   const def = registry[intent];
   const reduce = useReducedMotion();
   const Icon = def.headerIcon?.(signals, data) ?? def.icon;
   const label = def.headerLabel?.(signals, data) ?? def.label;
   const badges = def.badges?.(signals, data) ?? [];
-  const Body = def.Component;
 
   // What the card's own controls hold, for the drawing. Tagged so a new card never starts from the old one's values.
   const [stage, setStage] = useState<{ intent: CardIntent; extra: StageExtra }>({ intent, extra: {} });
@@ -49,6 +85,17 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
   const tone = toneFor(intent, data, extra);
   const shape = shapeFor(intent, data, extra);
   const floatOpacity = useTransform(readiness, [0, 1], [0, 1]);
+
+  // The main value stays put and turns into the next one, whatever card that belongs to.
+  const [hero, setHero] = useState<HeroState>({ now: null, was: null, n: 0 });
+  const reportHero = useCallback((next: Hero | null) => setHero((s) => turnInto(s, next, intent)), [intent, setHero]);
+
+  // The details crossfade: at most one set is on its way out, however fast the type changes.
+  const [body, setBody] = useState<{ now: BodyProps; was: BodyProps | null }>({ now: { intent, data, signals }, was: null });
+  if (body.now.intent !== intent || body.now.data !== data || body.now.signals !== signals) {
+    setBody({ now: { intent, data, signals }, was: body.now.intent === intent ? body.was : body.now });
+  }
+  const crossfade = reduce ? tween.fade : tween.swap;
 
   return (
     <StageContext value={report}>
@@ -103,20 +150,58 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
           </div>
         </motion.div>
 
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div
-            key={intent}
-            layout="position"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
-            exit={
-              reduce ? { opacity: 0, transition: tween.exit } : { opacity: 0, scale: 0.98, filter: "blur(4px)", transition: tween.exit }
-            }
-            transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
-          >
-            <Body data={data} signals={signals} interactive={!ghost} />
-          </motion.div>
-        </AnimatePresence>
+        <motion.div layout="position" className="flex flex-col gap-2">
+          {(hero.now || hero.was) && (
+            <div className={cn("relative", !hero.now && "-mb-2")}>
+              {[hero.was, hero.now].map(
+                (h) =>
+                  h && (
+                    <motion.div
+                      key={h.n}
+                      data-hero={h === hero.now ? "now" : "was"}
+                      aria-hidden={h !== hero.now || undefined}
+                      // The first one arrives with the card.
+                      initial={h.n > 1 && { opacity: 0 }}
+                      animate={{ opacity: h === hero.now ? 1 : 0 }}
+                      transition={crossfade}
+                      onAnimationComplete={() => {
+                        if (h !== hero.now) setHero((s) => (s.was?.n === h.n ? { ...s, was: null } : s));
+                      }}
+                      className={h === hero.now ? undefined : "pointer-events-none absolute inset-x-0 top-0"}
+                    >
+                      <HeroValue hero={h.hero} />
+                    </motion.div>
+                  ),
+              )}
+            </div>
+          )}
+          <div className="relative">
+            {[body.was, body.now].map(
+              (b) =>
+                b && (
+                  <motion.div
+                    key={b.intent}
+                    data-body={b === body.now ? "now" : "was"}
+                    aria-hidden={b !== body.now || undefined}
+                    inert={b !== body.now || undefined}
+                    initial={body.was !== null && { opacity: 0 }}
+                    animate={{ opacity: b === body.now ? 1 : 0 }}
+                    transition={crossfade}
+                    onAnimationComplete={() => {
+                      if (b !== body.now) setBody((s) => (s.was === b ? { ...s, was: null } : s));
+                    }}
+                    className={b === body.now ? undefined : "pointer-events-none absolute inset-0 overflow-hidden"}
+                  >
+                    <StageContext value={b === body.now ? report : ignore}>
+                      <HeroContext value={b === body.now ? reportHero : ignore}>
+                        <Details {...b} interactive={!ghost && b === body.now} />
+                      </HeroContext>
+                    </StageContext>
+                  </motion.div>
+                ),
+            )}
+          </div>
+        </motion.div>
 
         <motion.div layout="position" className="flex min-h-8 flex-wrap items-center justify-between gap-2">
           {ghost ? (

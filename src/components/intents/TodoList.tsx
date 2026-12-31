@@ -6,12 +6,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { TodoData } from "@/lib/parse/todo";
 import { easeOut, spring, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { Placeholder } from "./shared";
+import { Placeholder, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 export function TodoList({ data, interactive }: CardProps<TodoData>) {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const reduce = useReducedMotion();
+  useHero(null); // the items are the card
 
   return (
     <ul className="flex flex-col">

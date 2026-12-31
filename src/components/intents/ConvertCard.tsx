@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type ConvertData, convertValue, UNIT_LABELS, unitOptions } from "@/lib/parse/convert";
-import { AnimatedNumber, Field, HeroNumber, Meta, Missing } from "./shared";
+import { Field, Meta, Missing, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 const fmt = (n: number) => {
@@ -23,7 +23,12 @@ export function ConvertCard({ data, interactive }: CardProps<ConvertData>) {
     setUnits(null);
   }
 
-  if (data.value === null || !data.from) {
+  const from = units?.from ?? data.from;
+  const to = units?.to ?? data.to ?? data.from;
+  const result = data.value === null || !from || !to ? null : convertValue(data.value, from, to);
+  useHero(result === null ? { text: "—", size: "value", muted: true } : { value: result, format: fmt });
+
+  if (data.value === null || !from || !to) {
     return (
       <Field index={0} className="flex items-center gap-2">
         <Missing>Type a value with a unit, like 5 miles in km</Missing>
@@ -31,9 +36,6 @@ export function ConvertCard({ data, interactive }: CardProps<ConvertData>) {
     );
   }
 
-  const from = units?.from ?? data.from;
-  const to = units?.to ?? data.to ?? data.from;
-  const result = convertValue(data.value, from, to);
   const options = unitOptions(from);
 
   const unitSelect = (value: string, onChange: (v: string) => void, label: string) => (
@@ -56,13 +58,10 @@ export function ConvertCard({ data, interactive }: CardProps<ConvertData>) {
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      <Field index={0} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <HeroNumber>{result === null ? "—" : <AnimatedNumber value={result} format={fmt} />}</HeroNumber>
+    <div>
+      <Field className="flex flex-wrap items-center gap-2">
         {unitSelect(to, (v) => setUnits({ from, to: v }), "To unit")}
-      </Field>
-      <Field index={1} className="flex items-center gap-2">
-        <Meta className="tabular-nums">{fmt(data.value)}</Meta>
+        <Meta className="tabular-nums">= {fmt(data.value)}</Meta>
         {unitSelect(from, (v) => setUnits({ from: v, to }), "From unit")}
         <Button
           size="icon-sm"

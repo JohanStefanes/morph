@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { TimerData } from "@/lib/parse/timer";
 import { formatClock } from "@/lib/parse/timer";
 import { sendAlert } from "@/lib/alerts";
-import { Field, HeroNumber, Meta, Placeholder, useStage } from "./shared";
+import { Field, Meta, Placeholder, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function TimerRing({ data, signals, interactive }: CardProps<TimerData>) {
@@ -47,19 +47,13 @@ export function TimerRing({ data, signals, interactive }: CardProps<TimerData>) 
   const progress = stopwatch ? (elapsed % 60) / 60 : total ? 1 - elapsed / total : 0;
 
   useStage({ progress });
+  useHero({ text: formatClock(shown), size: "value", role: "timer" });
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <Field index={0} className="flex min-w-0 flex-col gap-1">
-        <HeroNumber>
-          <span role="timer" aria-live="off">
-            {formatClock(shown)}
-          </span>
-        </HeroNumber>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-muted-foreground text-[15px] leading-5">{data.label || (stopwatch ? "Stopwatch" : "Timer")}</h2>
-          {data.seconds ? data.label && <Meta>· {describe(data.seconds)}</Meta> : <Placeholder insert=" 10 min">Add duration</Placeholder>}
-        </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <Field index={0} className="flex min-w-0 flex-wrap items-center gap-2">
+        <Meta>{data.label || (stopwatch ? "Stopwatch" : "Timer")}</Meta>
+        {data.seconds ? data.label && <Meta>· {describe(data.seconds)}</Meta> : <Placeholder insert=" 10 min">Add duration</Placeholder>}
       </Field>
       <Field index={1} className="flex gap-2">
         <Button size="sm" disabled={!interactive || (!stopwatch && elapsed >= total)} onClick={() => setRunning((r) => !r)}>

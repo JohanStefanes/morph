@@ -4,18 +4,16 @@ import { motion, useReducedMotion } from "motion/react";
 import { Progress } from "@/components/ui/progress";
 import type { PollData } from "@/lib/parse/poll";
 import { spring, tween } from "@/lib/motion";
-import { Field, Placeholder } from "./shared";
+import { Placeholder, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 export function PollCard({ data, signals }: CardProps<PollData>) {
   const reduce = useReducedMotion();
+  useHero({ text: data.title || "Ask the group" });
   const options = data.options.length ? data.options : signals.hasExplicitOptions ? [] : ["", ""];
 
   return (
     <div className="flex flex-col gap-2">
-      <Field index={0}>
-        <h2 className="text-[28px] leading-8 font-semibold tracking-[-0.03em] text-balance">{data.title || "Ask the group"}</h2>
-      </Field>
       <div className="flex flex-col">
         {options.map((o, i) => (
           <motion.div
