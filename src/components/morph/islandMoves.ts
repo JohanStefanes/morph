@@ -49,10 +49,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const jitter = (base: number, spread: number) => base + (Math.random() * 2 - 1) * spread;
 const sign = () => (Math.random() < 0.5 ? -1 : 1);
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
+/** Extra damping on every move's spring: the tuned values below bounced a little too much. */
+const CALM = 1.3;
 const spring = (stiffness: number, damping: number, extra?: Transition): Transition => ({
   type: "spring",
   stiffness: jitter(stiffness, stiffness * 0.08),
-  damping: jitter(damping, 1),
+  damping: jitter(damping, 1) * CALM,
   ...extra,
 });
 const easeIn = [0.5, 0, 1, 1] as const;

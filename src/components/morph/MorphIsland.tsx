@@ -87,7 +87,7 @@ export function MorphIsland({ children }: { children: ReactNode }) {
 function useJelly(value: MotionValue<number>, gain: number, limit: number) {
   const velocity = useVelocity(value);
   const raw = useTransform(velocity, (v) => clamp(v * gain, -limit, limit));
-  return useSpring(raw, { stiffness: 380, damping: 8, mass: 0.6 });
+  return useSpring(raw, { stiffness: 380, damping: 10.5, mass: 0.6 });
 }
 
 function Island({ children }: { children: ReactNode }) {
@@ -287,7 +287,7 @@ function Island({ children }: { children: ReactNode }) {
     }
     if (reduce) h.set(openHeight);
     // A card arriving or leaving makes the island boing.
-    else running.current.push(animate(h, openHeight, { type: "spring", stiffness: 300, damping: 14 }));
+    else running.current.push(animate(h, openHeight, { type: "spring", stiffness: 300, damping: 18 }));
   }, [open, openHeight, contentHeight, reduce, h]);
 
   // Keep the native window snug: grow it before the island grows, shrink it after it has shrunk.

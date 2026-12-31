@@ -85,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Services.shared.stopAll()
     }
 
+    /// Opening Morph while it's already running (Finder, Spotlight, `open -a Morph`) shows the panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        panelController?.show()
+        return false
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }

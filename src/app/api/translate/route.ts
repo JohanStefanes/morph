@@ -3,8 +3,8 @@ import { LANGUAGES, type Translation } from "@/lib/parse/translate";
 
 export const runtime = "nodejs";
 
-// DeepL when DEEPL_API_KEY is set (the free plan is 500k characters a month); otherwise MyMemory: free, no key,
-// but weak on single words. Both detect the source language. Requests are capped at 500 bytes.
+// DeepL when DEEPL_API_KEY is set (the free Developer plan is a one-time credit of 1M characters); otherwise,
+// or once that's spent, MyMemory: free, no key, but weak on single words. Both detect the source language. Requests are capped at 500 bytes.
 // A translation doesn't change, so cache it for the life of the process.
 const MAX_BYTES = 500;
 const cache = new LRU<string, Translation>(500);
@@ -36,16 +36,27 @@ async function myMemory(text: string, to: string, signal: AbortSignal): Promise<
 // DeepL wants a variant for these targets.
 const DEEPL_TARGET: Record<string, string> = { en: "EN-GB", pt: "PT-PT" };
 
+// Free keys have ended in ":fx" and live on their own host. If a key turns out to belong to the other one,
+// DeepL answers 403 "Wrong endpoint"; remember which host worked.
+let deepLHost: string | null = null;
+
 async function deepL(key: string, text: string, to: string, signal: AbortSignal): Promise<Translation> {
-  // Free-plan keys end in ":fx" and live on their own host.
-  const host = key.endsWith(":fx") ? "api-free.deepl.com" : "api.deepl.com";
-  const res = await fetch(`https://${host}/v2/translate`, {
-    method: "POST",
-    headers: { Authorization: `DeepL-Auth-Key ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: [text], target_lang: DEEPL_TARGET[to] ?? to.toUpperCase() }),
-    signal,
-  });
+  const first = deepLHost ?? (key.endsWith(":fx") ? "api-free.deepl.com" : "api.deepl.com");
+  const call = (host: string) =>
+    fetch(`https://${host}/v2/translate`, {
+      method: "POST",
+      headers: { Authorization: `DeepL-Auth-Key ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: [text], target_lang: DEEPL_TARGET[to] ?? to.toUpperCase() }),
+      signal,
+    });
+  let host = first;
+  let res = await call(host);
+  if (res.status === 403 && /wrong endpoint/i.test(await res.clone().text())) {
+    host = first === "api.deepl.com" ? "api-free.deepl.com" : "api.deepl.com";
+    res = await call(host);
+  }
   if (!res.ok) throw new Error(`deepl ${res.status}`);
+  deepLHost = host;
   const r = (await res.json()) as { translations?: { text: string; detected_source_language?: string }[] };
   const hit = r.translations?.[0];
   if (!hit?.text) throw new Error("deepl: no text");
