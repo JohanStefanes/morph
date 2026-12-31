@@ -25,6 +25,8 @@ const STOP = /\s+(?:on|at|in|for|about|to|from|via|over|am|um|im|beim|über|per|
 
 export function parseEvent(text: string, ref?: Date): EventData {
   let rest = ` ${collapse(text)} `;
+  // "14.30" is a clock time here (same length, so positions hold); "15.11." stays a date.
+  rest = rest.replace(/(?<![\d.])([01]?\d|2[0-3])\.([0-5]\d)(?![\d.])/g, "$1:$2");
 
   const date = findDate(rest, ref);
   if (date) rest = removeRange(rest, date.index, date.text.length);

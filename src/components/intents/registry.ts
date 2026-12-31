@@ -28,7 +28,9 @@ import {
   Wallet,
 } from "lucide-react";
 import type { CardIntent } from "@/lib/laya/types";
+import { parseFor } from "@/lib/parse";
 import { formatAmount } from "@/lib/parse/common";
+import { refOf, type SavedItem } from "@/lib/savedItems";
 import { UNIT_LABELS } from "@/lib/parse/convert";
 import { formatClock } from "@/lib/parse/timer";
 import { describeRandom } from "@/lib/parse/random";
@@ -280,3 +282,17 @@ export const registry: Registry = {
 };
 
 export const CARD_INTENTS = Object.keys(registry) as CardIntent[];
+
+/**
+ * A saved card's one-line summary as it reads today. Events and reminders name their day
+ * relative to now ("Tomorrow"), so the one stored at save time goes stale; the rest don't change.
+ */
+export function summaryOf(item: SavedItem): string {
+  if (item.tickTick) {
+    const { title, due, hasTime } = item.tickTick;
+    return registry.reminder.summary({ task: title, when: due === null ? null : new Date(due), hasTime });
+  }
+  if (item.intent === "event") return registry.event.summary(parseFor("event", item.text, { ref: refOf(item) }));
+  if (item.intent === "reminder") return registry.reminder.summary(parseFor("reminder", item.text, { ref: refOf(item) }));
+  return item.summary;
+}

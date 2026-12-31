@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { calendarEventFor } from "@/lib/actions";
 import { parseFor } from "@/lib/parse";
-import type { SavedItem } from "@/lib/savedItems";
+import { refOf, type SavedItem } from "@/lib/savedItems";
 import type { IcsEvent } from "./ics";
 
 /**
@@ -49,7 +49,7 @@ export const uidFor = (item: SavedItem) => `${item.id}@morph`;
 export async function syncItemToCalendar(item: SavedItem): Promise<string | null> {
   if (!hasNativeCalendar()) return null;
   const event =
-    item.intent === "event" ? calendarEventFor(item.intent, parseFor(item.intent, item.text, { ref: new Date(item.createdAt) }), uidFor(item)) : null;
+    item.intent === "event" ? calendarEventFor(item.intent, parseFor(item.intent, item.text, { ref: refOf(item) }), uidFor(item)) : null;
   if (!event) {
     await removeFromCalendar(uidFor(item));
     return null;
@@ -73,11 +73,11 @@ export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist" 
     return { kind: "reminder", items: [{ title, due: due === null ? null : new Date(due).toISOString(), hasTime }] };
   }
   if (item.intent === "reminder") {
-    const d = parseFor("reminder", item.text, { ref: new Date(item.createdAt) });
+    const d = parseFor("reminder", item.text, { ref: refOf(item) });
     return { kind: "reminder", items: [{ title: d.task || "Reminder", due: d.when?.toISOString() ?? null, hasTime: d.hasTime }] };
   }
   if (item.intent === "event") {
-    const d = parseFor("event", item.text, { ref: new Date(item.createdAt) });
+    const d = parseFor("event", item.text, { ref: refOf(item) });
     return {
       kind: "event",
       items: [{ title: d.title || "Event", due: d.date?.toISOString() ?? null, hasTime: d.hasTime, alertMinutes: d.hasTime ? 15 : undefined }],

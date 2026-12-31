@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { summaryOf } from "@/components/intents/registry";
 import { calendarEventFor } from "@/lib/actions";
 import { INTENT_KEYS } from "@/lib/laya/types";
 import { parseFor } from "@/lib/parse";
-import type { SavedItem } from "@/lib/savedItems";
+import { refOf, type SavedItem } from "@/lib/savedItems";
 
 /**
  * What the Morph MCP server (mcp/) sees of the saved list, through the Mac app's `POST /api`
@@ -43,7 +44,7 @@ export function localIso(ms: number): string {
 /** When the card happens: TickTick's date wins for a mirrored task, then the calendar reading of the text, then its alert. */
 function whenOf(item: SavedItem): { at: number; allDay: boolean } | null {
   if (item.tickTick) return item.tickTick.due === null ? null : { at: item.tickTick.due, allDay: !item.tickTick.hasTime };
-  const ref = new Date(item.createdAt);
+  const ref = refOf(item);
   const ev = calendarEventFor(item.intent, parseFor(item.intent, item.text, { ref }), String(item.id), ref);
   if (ev) return { at: ev.start.getTime(), allDay: ev.allDay };
   return item.dueAt ? { at: item.dueAt, allDay: false } : null;
@@ -60,7 +61,7 @@ export function describeItem(item: SavedItem, label: (type: SavedItem["intent"])
     id: item.id,
     type: item.intent,
     label: label(item.intent),
-    summary: item.summary,
+    summary: summaryOf(item),
     text: item.text,
     createdAt: localIso(item.createdAt),
     when: when ? localIso(when.at) : null,
@@ -107,7 +108,7 @@ export function listItems(items: SavedItem[], filter: ListFilter, label: (type: 
   const matched = items
     .filter((x) => !filter.type || x.intent === filter.type)
     .filter((x) => filter.includeDone || !x.doneAt)
-    .filter((x) => !q || x.text.toLowerCase().includes(q) || x.summary.toLowerCase().includes(q))
+    .filter((x) => !q || x.text.toLowerCase().includes(q) || summaryOf(x).toLowerCase().includes(q))
     .map((x) => ({ item: x, when: whenOf(x)?.at ?? null }))
     .filter(({ when }) => !ranged || (when !== null && (from === null || when >= from) && (to === null || when <= to)));
   if (ranged) matched.sort((a, b) => a.when! - b.when!);

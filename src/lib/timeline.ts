@@ -1,5 +1,5 @@
 import { parseFor } from "@/lib/parse";
-import type { SavedItem } from "@/lib/savedItems";
+import { refOf, type SavedItem } from "@/lib/savedItems";
 
 export type TimelineGroup = "overdue" | "next" | "anytime" | "past";
 export type TimelineEntry = { item: SavedItem; group: TimelineGroup; when: Date | null; hasTime: boolean };
@@ -12,7 +12,7 @@ const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
  */
 export function whenOf(item: SavedItem): { when: Date | null; hasTime: boolean } {
   if (item.tickTick) return { when: item.tickTick.due ? new Date(item.tickTick.due) : null, hasTime: item.tickTick.hasTime };
-  const ref = { ref: new Date(item.createdAt) };
+  const ref = { ref: refOf(item) };
   switch (item.intent) {
     case "event": {
       const d = parseFor("event", item.text, ref);

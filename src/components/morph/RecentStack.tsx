@@ -3,7 +3,7 @@
 import { Bell, Check, ChevronRight, CircleCheck, Download, Search, Upload, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { registry } from "@/components/intents/registry";
+import { registry, summaryOf } from "@/components/intents/registry";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDateTime } from "@/lib/actions";
@@ -12,7 +12,7 @@ import { markDone } from "@/lib/actions/markDone";
 import { spring, tween } from "@/lib/motion";
 import { notify } from "@/lib/notify";
 import { parseFor } from "@/lib/parse";
-import { exportItems, mergeImported, parseImport, type SavedItem, savedItems } from "@/lib/savedItems";
+import { exportItems, mergeImported, parseImport, refOf, type SavedItem, savedItems } from "@/lib/savedItems";
 import { toneFor } from "@/lib/stage/tones";
 import { type TimelineEntry, type TimelineGroup, timeline } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,7 @@ export const RecentStack = memo(function RecentStack({
   const q = fold(query.trim());
   const shown = useMemo(
     () =>
-      items.filter((x) => tabOf(x) === tab && (!q || fold(`${x.summary} ${x.text} ${registry[x.intent].label}`).includes(q))),
+      items.filter((x) => tabOf(x) === tab && (!q || fold(`${summaryOf(x)} ${x.text} ${registry[x.intent].label}`).includes(q))),
     [items, q, tab],
   );
   // Re-sort every minute so cards move to "Past" once they're over.
@@ -115,6 +115,18 @@ export const RecentStack = memo(function RecentStack({
   };
   // A search shows every match, folded or not.
   const showOverdue = overdueOpen || q !== "";
+  // "All done" checks tasks off in TickTick too and can't be undone, so the first click only arms it.
+  const [confirmAll, setConfirmAll] = useState(false);
+  useEffect(() => {
+    if (!confirmAll) return;
+    const t = setTimeout(() => setConfirmAll(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirmAll]);
+  const allDone = () => {
+    if (!confirmAll) return setConfirmAll(true);
+    setConfirmAll(false);
+    void markDone(overdue);
+  };
   const hasExpenses = items.some((x) => x.intent === "expense");
 
   const exportAll = () => {
@@ -234,8 +246,8 @@ export const RecentStack = memo(function RecentStack({
                         {GROUP_LABEL.overdue}
                         <span className="tabular-nums">· {overdue.length}</span>
                       </button>
-                      <Button type="button" size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={() => void markDone(overdue)}>
-                        <CircleCheck /> All done
+                      <Button type="button" size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground" onClick={allDone}>
+                        <CircleCheck /> {confirmAll ? `Check off all ${overdue.length}?` : "All done"}
                       </Button>
                     </motion.div>
                   ) : (
@@ -303,12 +315,13 @@ const Row = memo(function Row({
   const [active, setActive] = useState(false);
   const def = registry[item.intent];
   const Icon = def.icon;
-  const tone = useMemo(() => toneFor(item.intent, parseFor(item.intent, item.text, { ref: new Date(item.createdAt) })), [item]);
+  const tone = useMemo(() => toneFor(item.intent, parseFor(item.intent, item.text, { ref: refOf(item) })), [item]);
   const pending = item.dueAt && !item.firedAt && !item.doneAt ? new Date(item.dueAt) : null;
   // Checked off in TickTick: the whole card, or some of a checklist's items.
   const done = Boolean(item.doneAt);
   const partlyDone = !done && item.doneItems?.length ? `${item.doneItems.length} done` : null;
-  const data = useMemo(() => (active ? parseFor(item.intent, item.text, { ref: new Date(item.createdAt) }) : null), [active, item]);
+  const summary = useMemo(() => summaryOf(item), [item]);
+  const data = useMemo(() => (active ? parseFor(item.intent, item.text, { ref: refOf(item) }) : null), [active, item]);
 
   return (
     <motion.div
@@ -331,7 +344,7 @@ const Row = memo(function Row({
         type="button"
         whileTap={reduce ? undefined : { scale: 0.96 }}
         onClick={() => onOpen(item)}
-        aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}${done ? " (done)" : ""}`}
+        aria-label={`Edit ${def.label.toLowerCase()}: ${summary}${done ? " (done)" : ""}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-11 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         {/* The tile wears the card's colours. What's over reads through the tile fading, never through the text. */}
@@ -347,7 +360,7 @@ const Row = memo(function Row({
             done ? "text-muted-foreground line-through" : past ? "text-ink-2" : "text-foreground",
           )}
         >
-          {item.summary}
+          {summary}
         </span>
         <span className={cn("shrink-0 text-[13px] font-medium text-muted-foreground transition-opacity", active && "opacity-0")}>
           {done ? (
@@ -371,13 +384,13 @@ const Row = memo(function Row({
       </motion.button>
       {active && data && (
         <div className="absolute end-11 flex items-center rounded-lg bg-secondary ps-1">
-          <CardActions intent={item.intent} data={data} summary={item.summary} uid={String(item.id)} item={item} />
+          <CardActions intent={item.intent} data={data} summary={summary} uid={String(item.id)} item={item} />
         </div>
       )}
       <button
         type="button"
         onClick={() => onDelete(item)}
-        aria-label={`Delete ${def.label.toLowerCase()}: ${item.summary}`}
+        aria-label={`Delete ${def.label.toLowerCase()}: ${summary}`}
         className="absolute end-1 grid size-10 place-items-center rounded-md text-muted-foreground transition-[opacity,color,scale] duration-150 ease-out hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.96] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
       >
         <X className="size-4" aria-hidden />

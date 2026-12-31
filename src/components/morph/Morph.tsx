@@ -26,13 +26,14 @@ import { LatencyHud } from "./LatencyHud";
 import { MorphIsland, useInPanel, useIslandLag } from "./MorphIsland";
 import { ParticleStage } from "./ParticleStage";
 import { RecentStack } from "./RecentStack";
-import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
+import { newId, refOf, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
 import { dueAtFor, ensurePermission, useAlerts } from "@/lib/alerts";
 import { sendToObsidian, useObsidian } from "@/lib/obsidianClient";
 import {
   hasNativeCalendar,
   remindersFor,
+  removeFromCalendar,
   removeItemFromCalendar,
   removeItemFromReminders,
   syncItemToCalendar,
@@ -100,7 +101,14 @@ async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]>
         )
       : null;
   const calendar = syncItemToCalendar(saved).then(
-    (name) => (name ? (notify(name, { lead: "Updated in" }), name) : null),
+    (name) => {
+      if (!name) return null;
+      notify(name, { lead: "Updated in" });
+      // Added from the composer, before the card was saved: remember it's in the calendar.
+      const now = Date.now();
+      savedItems.update((items) => items.map((x) => (x.id === saved.id && !x.calendarAt ? { ...x, calendarAt: now } : x)));
+      return name;
+    },
     (e: Error) => void notify(e.message, { lead: "Calendar" }),
   );
   const reminders = syncItemToReminders(saved).then(
@@ -161,6 +169,7 @@ async function reingest(item: SavedItem, text: string, toObsidian: boolean) {
     intent,
     summary,
     text,
+    textAt: now,
     dueAt: dueAtFor(intent, parseFor(intent, text), now),
     firedAt: null,
     category: intent === "expense" ? (gated.expenseCategory ?? item.category ?? "other") : null,
@@ -244,6 +253,8 @@ export function Morph() {
   // The Mac app calls these after reading TickTick (TickTickSync.refresh): what's checked off
   // there, and its open tasks, which it mirrors into the list as cards.
   const editingRef = useRef<number | null>(null);
+  /** Cards deleted moments ago, whose tasks outside Morph go once Undo has had its chance. */
+  const pendingDeletes = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   useEffect(() => {
     editingRef.current = editingId;
   }, [editingId]);
@@ -254,7 +265,11 @@ export function Morph() {
       morphTickTickMirror?: (mirror: { tasks: MirroredTask[]; gone: string[] }) => void;
     };
     w.morphTasksDone = (done) => savedItems.update((items) => applyTasksDone(items, done));
-    w.morphTickTickMirror = (mirror) => savedItems.update((items) => applyTickTickMirror(items, mirror, Date.now(), editingRef.current));
+    w.morphTickTickMirror = (mirror) => {
+      // A card just deleted here is still in TickTick for a few seconds: don't bring it back.
+      const tasks = mirror.tasks.filter((t) => !pendingDeletes.current.has(Number(t.uid.replace(/@morph$/, ""))));
+      savedItems.update((items) => applyTickTickMirror(items, { ...mirror, tasks }, Date.now(), editingRef.current));
+    };
     return () => {
       delete w.morphTasksDone;
       delete w.morphTickTickMirror;
@@ -281,7 +296,13 @@ export function Morph() {
   const ui = mem.ui;
   const intent = activeIntent(ui);
   const ghost = ui.kind === "ghost";
-  const meta = useMemo(() => (intent ? derive(intent, text, gated) : null), [intent, text, gated]);
+  // A reopened card whose text is untouched still means the day it was written for.
+  const editing = editingId === null ? undefined : saved.find((x) => x.id === editingId);
+  const editRefMs = editing && editing.text === text ? refOf(editing).getTime() : null;
+  const meta = useMemo(
+    () => (intent ? derive(intent, text, gated, editRefMs === null ? undefined : new Date(editRefMs)) : null),
+    [intent, text, gated, editRefMs],
+  );
 
   // Readiness: Laya's continuous score when it agrees with the card, otherwise how filled-in the card is.
   const target = !intent
@@ -318,8 +339,8 @@ export function Morph() {
   const sendLabel =
     ui.kind === "choose"
       ? `Use ${registry[ui.options[chip]].label.toLowerCase()}`
-      : intent && text.trim()
-        ? `${editingId !== null ? "Save" : "Add"} ${registry[intent].label.toLowerCase()}`
+      : text.trim()
+        ? `${editingId !== null ? "Save" : "Add"} ${registry[intent ?? "note"].label.toLowerCase()}`
         : null;
 
   /** Clear the input. When editing a saved item, it returns to the list unchanged. */
@@ -332,18 +353,25 @@ export function Morph() {
       setFlyingId(editingId);
       setEditingId(null);
       setDraftId(newId());
+    } else if (!flags.demo) {
+      // "Add to Outlook" on a draft that's now thrown away: don't leave its event behind.
+      removeFromCalendar(`${draftId}@morph`).catch(() => {});
     }
   };
 
   const complete = (): boolean => {
-    const target: CardIntent | null =
-      ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[chip] : null;
-    if (!target || !text.trim()) return false;
-    const { summary } = derive(target, text, gated);
+    if (!text.trim()) return false;
+    // Text no card fits is still worth keeping: a note, like the iPhone Shortcut files it.
+    const target: CardIntent = ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[chip] : "note";
     const now = Date.now();
+    const prev = editingId === null ? undefined : savedItems.getSnapshot().find((x) => x.id === editingId);
+    // An edit is read from today; saving a card unchanged keeps the day it was written for.
+    const rewritten = !prev || prev.text !== text;
+    const ref = rewritten ? new Date(now) : refOf(prev);
+    const { summary } = derive(target, text, gated, ref);
     // Reminders and timers alert when due; the expense category isn't in the text, so keep it.
     const extras = {
-      dueAt: dueAtFor(target, parseFor(target, text), now),
+      dueAt: dueAtFor(target, parseFor(target, text, { ref }), now),
       firedAt: null,
       category: target === "expense" ? (pickedCategory ?? gated.expenseCategory ?? "other") : null,
     };
@@ -351,9 +379,9 @@ export function Morph() {
     let saved: SavedItem;
     if (editingId !== null) {
       // Save edits in place, keeping the item's position in the list.
-      const prev = savedItems.getSnapshot().find((x) => x.id === editingId);
       // An edited TickTick task is read from its text again; TickTick hands back the result.
       saved = { ...(prev ?? { id: editingId, createdAt: now }), intent: target, summary, text, ...extras, tickTick: null };
+      if (rewritten) saved.textAt = now;
       savedItems.update((list) => list.map((x) => (x.id === editingId ? saved : x)));
       setAnnouncement(`Updated ${registry[target].label.toLowerCase()}: ${summary}`);
     } else {
@@ -404,14 +432,23 @@ export function Morph() {
   const remove = useStableCallback((item: SavedItem) => {
     const index = savedItems.getSnapshot().findIndex((x) => x.id === item.id);
     savedItems.update((list) => list.filter((x) => x.id !== item.id));
+    // TickTick, Reminders and the calendar lose it only once Undo has had its chance: a task
+    // deleted there and made again would come back without its notes, subtasks and repeats.
+    // shortcut: if the page is closed within these seconds the outside copy stays; move the delete to the Mac app if that bites.
     if (!flags.demo) {
-      removeItemFromCalendar(item).catch(() => {});
-      removeItemFromReminders(item).catch(() => {});
+      pendingDeletes.current.set(
+        item.id,
+        setTimeout(() => {
+          pendingDeletes.current.delete(item.id);
+          removeItemFromCalendar(item).catch(() => {});
+          removeItemFromReminders(item).catch(() => {});
+        }, 8000),
+      );
     }
     setAnnouncement(`Deleted ${registry[item.intent].label.toLowerCase()}: ${item.summary}`);
     notify(item.summary, {
       lead: "Deleted",
-      id: "deleted",
+      id: `deleted-${item.id}`,
       action: {
         label: "Undo",
         onClick: () =>
@@ -419,7 +456,11 @@ export function Morph() {
             if (list.some((x) => x.id === item.id)) return list;
             const next = [...list];
             next.splice(Math.min(index, next.length), 0, item);
-            if (!flags.demo) void sendOut(item, false);
+            const waiting = pendingDeletes.current.get(item.id);
+            pendingDeletes.current.delete(item.id);
+            // Still everywhere it was: nothing to send. Otherwise it's made again.
+            if (waiting) clearTimeout(waiting);
+            else if (!flags.demo) void sendOut(item, false);
             return next;
           }),
       },

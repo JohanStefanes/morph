@@ -9,6 +9,8 @@ export function parseReminder(text: string, ref?: Date): ReminderData {
   rest = rest.replace(/\s(?:urgent(?:ly)?|asap|important|dringend|wichtig|sofort|!+)(?=\s|$)/giu, " ");
   const date = findDate(rest, ref);
   if (date) rest = removeRange(rest, date.index, date.text.length);
+  // "erinnere mich morgen an den Müll": with the date gone, the verb's "an" is left in front.
+  if (/erinner/i.test(text)) rest = rest.replace(/^\s*an\s+(?=\S)/i, " ");
   // German infinitive: "die Miete zu zahlen" → "die Miete zahlen"
   rest = rest.replace(/\s+zu\s+(\p{L}+)\s*$/u, " $1");
   return { task: capitalize(tidy(rest)), when: date?.start ?? null, hasTime: date?.hasTime ?? false };

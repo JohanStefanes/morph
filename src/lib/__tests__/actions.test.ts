@@ -130,10 +130,16 @@ describe("obsidian route", () => {
     delete process.env.OBSIDIAN_VAULT;
     await rm(vault, { recursive: true, force: true });
   });
-  const post = async (body: object) => {
+  const post = async (body: object, headers: Record<string, string> = { "content-type": "application/json" }) => {
     const { POST } = await import("@/app/api/obsidian/route");
-    return POST(new Request("http://x/api/obsidian", { method: "POST", body: JSON.stringify(body) }));
+    return POST(new Request("http://x/api/obsidian", { method: "POST", headers, body: JSON.stringify(body) }));
   };
+  test("refuses a write that another site's page could send", async () => {
+    const entry = { file: "Daily/x.md", header: "", content: "x" };
+    expect((await post(entry, { "content-type": "text/plain" })).status).toBe(403);
+    expect((await post(entry, { "content-type": "application/json", origin: "https://evil.example", host: "x" })).status).toBe(403);
+    expect((await post(entry, { "content-type": "application/json", "sec-fetch-site": "cross-site" })).status).toBe(403);
+  });
   test("writes header once, then appends", async () => {
     expect((await post({ file: "Daily/2026-09-23.md", header: "# Day\n\n", content: "- one\n" })).status).toBe(200);
     await post({ file: "Daily/2026-09-23.md", header: "# Day\n\n", content: "- two\n" });

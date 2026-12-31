@@ -15,7 +15,7 @@ export function TodoList({ data, interactive }: CardProps<TodoData>) {
   useHero(null); // the items are the card
 
   return (
-    <ul className="flex flex-col">
+    <ul className="flex flex-col in-[[data-shell=panel]]:max-h-[240px] in-[[data-shell=panel]]:overflow-y-auto">
       {data.items.map((item, i) => {
         const checked = Boolean(done[item]);
         const id = `todo-${i}-${item}`;

@@ -39,6 +39,8 @@ const COLOR_WORDS = /\b(red|crimson|scarlet|maroon|burgundy|pink|rose|coral|salm
 const COLOR_REFERENCE = new RegExp(REFERENCE_RE.source, "i");
 
 const ZONE_WORD = new RegExp(`\\b(${Object.keys(ZONES).sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
+/** "14.30" as the Swiss write a time: an hour, a dot, two minute digits, and no third part (that's a date). */
+export const DOTTED_CLOCK = /(?<![\d.])(?:[01]?\d|2[0-3])\.[0-5]\d(?![\d.])/;
 const CLOCK = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(noon|midnight)\b/;
 
 /**
@@ -168,7 +170,12 @@ function intentScores(raw: string): Scores {
   if (has(DE.note, t) || has(/\brandom (thought|idea|note)\b/, t)) add("note", 2);
   if (has(DE.color, t)) add("color", words.length <= 3 ? 4 : 2.5);
   // "Migros 64.50", "coffee 5.20": a short label with a price is an expense.
-  if (has(/\d+[.,]\d{2}(?![\d.])/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t) && !has(DOTTED_DATE, t)) add("expense", 4);
+  // Unless it's a get-together with a Swiss clock time: "meeting 14.30".
+  const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
+  // Only words that are never something you buy: "coffee 4.50" stays a price.
+  const dottedClock = (has(/\b(meeting|call|sync|standup|interview|appointment|termin|sitzung|besprechung)\b/, t) || has(DE.appointment, t)) && has(DOTTED_CLOCK, t);
+  if (dottedClock) add("event", 2.5);
+  else if (has(/\d+[.,]\d{2}(?![\d.])/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t) && !has(DOTTED_DATE, t)) add("expense", 4);
   if (has(DE.merchant, t) && num) add("expense", 3);
 
   const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
@@ -176,7 +183,6 @@ function intentScores(raw: string): Scores {
   else if (listSeps === 1 && has(/^(buy|get|todo|to do|groceries)\b/, t)) add("todo", 3);
   if (has(/^(buy|get|pick up|grab)\b/, t)) add("todo", 2);
   if (has(DE.shopping, t)) add("todo", listSeps >= 1 ? 2 : 1);
-  const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
   if (has(DATE_WORDS, t) || has(DE.dateWords, t)) add("event", gather || words.length <= 6 ? 2.5 : 1);
   if (gather) add("event", 3);
   // A written-out date ("15.11. Schuler catalogue goes live") is something happening that day.
