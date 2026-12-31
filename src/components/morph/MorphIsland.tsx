@@ -12,7 +12,7 @@ import {
   useTransform,
   useVelocity,
 } from "motion/react";
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { islandPath } from "@/lib/islandShape";
 import {
   CLOSES,
@@ -357,7 +357,16 @@ function Island({ children }: { children: ReactNode }) {
       <motion.div className="fixed inset-0 will-change-transform" style={{ clipPath: clip, WebkitClipPath: clip }}>
         <div
           className="island-scroll absolute overflow-y-auto"
-          style={{ left: cx - ISLAND_WIDTH / 2, width: ISLAND_WIDTH, top: INSET_TOP, height: openHeight }}
+          style={
+            {
+              left: cx - ISLAND_WIDTH / 2,
+              width: ISLAND_WIDTH,
+              top: INSET_TOP,
+              height: openHeight,
+              // The tallest the island gets, for content that sizes itself to fit (Morph.tsx).
+              "--island-room": `${maxHeight - INSET_TOP - INSET_BOTTOM}px`,
+            } as CSSProperties
+          }
         >
           <motion.div
             ref={contentRef}
