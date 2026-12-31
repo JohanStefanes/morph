@@ -100,7 +100,7 @@ URL flags: `?debug=1` shows every probability (and asks Laya all 12 questions); 
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Keystroke, debounced hook, server route, classifier, decide, gate signals, parse, card" width="820"></p>
 
-Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. While you type, a card only appears or changes when the same type wins three keystrokes in a row; a pause of 200 ms or a paste applies at once, and signal badges use an on/off hysteresis band.
+Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. While you type, the card turns into another type on the keystroke that changes the meaning, but it only disappears, or falls back to a note, after a pause of 200 ms, and signal badges use an on/off hysteresis band.
 
 <p align="center"><img src="docs/diagrams/states.svg" alt="States: input, ghost preview, choose between two chips, committed card, with the thresholds between them" width="820"></p>
 

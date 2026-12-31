@@ -25,21 +25,22 @@ describe("card while typing", () => {
     expect(type("split 120 between 4").shown.slice(0, -1)).toContain("split");
   });
 
-  test("a half-typed unit doesn't flash another card", () => {
-    const { shown, mem } = type("5 miles in km");
-    expect(shown).not.toContain("timer");
-    const text = "5 miles in km";
-    expect(activeIntent(observe(mem, mockClassify(text), text, true).ui)).toBe("convert");
+  test("turns into another card on the keystroke that changes the meaning", () => {
+    const { shown } = type("dinner was 240, divide by 3");
+    expect(shown["dinner".length - 1]).toBe("event");
+    expect(shown.at(-1)).toBe("split");
+    const start = observe(initialMemory, result({ event: 0.8 }), "call mom", true);
+    expect(activeIntent(observe(start, result({ reminder: 0.75, event: 0.2 }), "call mom a", false).ui)).toBe("reminder");
   });
 
-  test("another card needs three keystrokes in a row, or a pause", () => {
+  test("never vanishes mid-word, only after a pause", () => {
+    const { shown } = type("25 Grad Celsius in Fahrenheit");
+    const first = shown.findIndex(Boolean);
+    expect(shown.slice(first)).not.toContain(null);
+    expect(shown.slice(first)).not.toContain("note");
     const start = observe(initialMemory, result({ event: 0.8 }), "call mom", true);
-    const challenger = result({ reminder: 0.75, event: 0.2 });
-    const one = observe(start, challenger, "call mom a", false);
-    const two = observe(one, challenger, "call mom at", false);
-    const three = observe(two, challenger, "call mom at ", false);
-    expect([one, two, three].map((m) => activeIntent(m.ui))).toEqual(["event", "event", "reminder"]);
-    expect(activeIntent(observe(one, challenger, "call mom a", true).ui)).toBe("reminder");
+    expect(activeIntent(observe(start, result({ none: 0.9 }), "call mo", false).ui)).toBe("event");
+    expect(activeIntent(observe(start, result({ none: 0.9 }), "call mo", true).ui)).toBeNull();
   });
 
   test("a card you picked yourself stays", () => {

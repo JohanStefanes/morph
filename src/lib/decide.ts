@@ -15,8 +15,6 @@ export const THRESHOLDS = {
   challengerWins: 2,
   dropBelow: 0.3,
   forcedChangeRatio: 0.3,
-  /** Keystrokes in a row that must agree before the card changes mid-typing. */
-  typingStreak: 3,
 } as const;
 
 export type DecideMemory = {
@@ -25,8 +23,6 @@ export type DecideMemory = {
   challenger: { intent: CardIntent; wins: number } | null;
   /** Text at the moment the user forced an intent (chip / palette). */
   forcedText: string | null;
-  /** How many results in a row pointed at the same UI (see `observe`). */
-  streak?: { key: string; count: number };
 };
 
 export const initialMemory: DecideMemory = { ui: { kind: "input" }, challenger: null, forcedText: null };
@@ -127,24 +123,21 @@ export function decide(mem: DecideMemory, result: IntentResult, text: string): D
   return { ui: raw, challenger: null, forcedText: null };
 }
 
-const streakKey = (ui: UiState) => activeIntent(ui) ?? ui.kind;
-
 /**
- * Fold in one keyword result. They arrive on every keystroke, so half-typed words ("5 mi" → timer)
- * would flash the wrong card: while typing, a different card has to win `typingStreak` keystrokes
- * in a row. Once typing pauses (`settled`) the result is final and applies at once.
+ * Fold in one keyword result; they arrive on every keystroke. While typing, the card turns into
+ * whatever the words now say at once, but it never vanishes mid-word: a half-typed word that means
+ * nothing yet ("25 Grad in Fa"), or only fits the catch-all note, keeps the card on screen.
+ * Once typing pauses (`settled`), the result is final and those apply too.
  */
 export function observe(mem: DecideMemory, result: IntentResult, text: string, settled: boolean): DecideMemory {
   if (!text.trim()) return initialMemory;
   const raw = rawState(result);
-  const key = streakKey(raw);
-  const streak = { key, count: mem.streak?.key === key ? mem.streak.count + 1 : 1 };
-
-  if (!settled && key !== streakKey(mem.ui) && streak.count < THRESHOLDS.typingStreak) return { ...mem, streak };
+  const vague = raw.kind === "input" || raw.kind === "choose" || raw.intent === "note";
+  if (!settled && vague && activeIntent(mem.ui)) return mem;
 
   const next = decide(mem, result, text);
-  // The streak or the pause already outvoted the old card; don't make the challenger win again.
-  return next.challenger ? { ui: raw, challenger: null, forcedText: null, streak } : { ...next, streak };
+  // No second win needed: following the words beats holding on to the old card.
+  return next.challenger ? { ui: raw, challenger: null, forcedText: null } : next;
 }
 
 /** User picked an intent from a chip or the palette. */
