@@ -22,7 +22,7 @@ Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) tha
 | Signals: call type, transport, trip type, expense category, tone, color mood, timer kind, is-question, recurring, options, shopping list, urgency | Laya, unless a keyword matched something specific | Laya got 20 of 26 signal checks right, and fills in where no keyword fires (e.g. `paid netflix 15` → bills) |
 | Dates, amounts, units, math | Deterministic parsers (`src/lib/parse/`) | Models never extract values |
 
-One Laya call answers all 12 signal questions (~130 ms warm on Apple Silicon). If Laya isn't running, Morph falls back to the keyword rules alone.
+The card shows as you type, straight from the keyword rules in the browser. Laya is then asked only about signals that card shows and no keyword settled (at most 2 of the 12), and its answers fill in when they arrive. 10 of the 19 card types never need it (the readout then says just `keywords`). If Laya isn't running, Morph falls back to the keyword rules alone.
 
 ## Quick start
 
@@ -94,13 +94,13 @@ The actions sit in the card's footer and appear on a saved row when you hover it
 | <kbd>←</kbd> <kbd>→</kbd> | Choose between "Did you mean" chips |
 | <kbd>/</kbd> | Open every card type |
 
-URL flags: `?debug=1` shows every probability; `?demo=1&loop=1` plays a scripted demo.
+URL flags: `?debug=1` shows every probability (and asks Laya all 12 questions); `?demo=1&loop=1` plays a scripted demo.
 
 ## How it works
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Keystroke, debounced hook, server route, classifier, decide, gate signals, parse, card" width="820"></p>
 
-Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. A card only changes when a challenger wins twice in a row (or is very sure), and signal badges use an on/off hysteresis band.
+Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. While you type, a card only appears or changes when the same type wins three keystrokes in a row; a pause of 200 ms or a paste applies at once, and signal badges use an on/off hysteresis band.
 
 <p align="center"><img src="docs/diagrams/states.svg" alt="States: input, ghost preview, choose between two chips, committed card, with the thresholds between them" width="820"></p>
 

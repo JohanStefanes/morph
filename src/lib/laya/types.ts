@@ -80,6 +80,7 @@ export const signalsSchema = z.object({
 });
 export type Signals = z.infer<typeof signalsSchema>;
 export type SignalKey = keyof Signals;
+export const SIGNAL_KEYS = Object.keys(signalsSchema.shape) as SignalKey[];
 
 export const intentResultSchema = z.object({
   intent: answerSchema(INTENT_KEYS),
@@ -94,7 +95,11 @@ export const intentResultSchema = z.object({
 });
 export type IntentResult = z.infer<typeof intentResultSchema>;
 
-export const intentRequestSchema = z.object({ text: z.string().max(2000) });
+export const intentRequestSchema = z.object({
+  text: z.string().max(2000),
+  /** Which signals to ask Laya about; all of them when left out. */
+  signals: z.array(signalsSchema.keyof()).optional(),
+});
 
 function neutralAnswer<T extends string>(value: T): Answer<T> {
   return { value, confidence: 1, probabilities: { [value]: 1 } as Partial<Record<T, number>> };

@@ -4,8 +4,8 @@ import { AnimatePresence, motion, MotionConfig, useReducedMotion, useSpring } fr
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "@/components/intents/registry";
 import { useDemoScript } from "@/hooks/useDemoScript";
-import { useIntent } from "@/hooks/useIntent";
-import { activeIntent, type DecideMemory, decide, force, initialMemory, promote } from "@/lib/decide";
+import { askLaya, useIntent } from "@/hooks/useIntent";
+import { activeIntent, type DecideMemory, force, initialMemory, observe, promote } from "@/lib/decide";
 import type { CardIntent, IntentResult } from "@/lib/laya/types";
 import { spring, tween } from "@/lib/motion";
 import { parseFor, parsers } from "@/lib/parse";
@@ -79,9 +79,9 @@ export function Morph() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [text, setText] = useState("");
-  const { result, resultText, status, hud } = useIntent(text);
-
   const [mem, setMem] = useState<DecideMemory>(initialMemory);
+  const { result, resultText, step, answeredText, status, hud } = useIntent(text, activeIntent(mem.ui), { askAll: flags.debug });
+
   const [gated, setGated] = useState<GatedSignals>(neutralGated);
   const [seen, setSeen] = useState<IntentResult>(result);
   const [chip, setChip] = useState(0);
@@ -102,7 +102,8 @@ export function Morph() {
   // Fold each new result into the calm UI state (decide + signal gating).
   if (seen !== result) {
     setSeen(result);
-    const next = decide(mem, result, resultText);
+    // Laya's answers only fill in signals; the keyword rules already picked the card for this text.
+    const next = step === "refined" ? mem : observe(mem, result, resultText, step === "settled");
     const nextIntent = activeIntent(next.ui);
     const prevIntent = activeIntent(mem.ui);
     setMem(next);
@@ -168,8 +169,20 @@ export function Morph() {
       savedItems.update((list) => (flags.demo ? [saved, ...list].slice(0, 9) : [saved, ...list])); // demo list is in-memory
       setAnnouncement(`Added ${registry[target].label.toLowerCase()}: ${summary}`);
     }
+    // Saved before Laya named the category: file it now, fill the category in when the answer comes.
+    let category = Promise.resolve(saved.category);
+    if (target === "expense" && !pickedCategory && answeredText !== text) {
+      const { id } = saved;
+      category = askLaya(text, "expense").then((r) => {
+        const c = gateSignals(neutralGated, r, ["expenseCategory"]).expenseCategory ?? "other";
+        savedItems.update((list) => list.map((x) => (x.id === id && x.text === text ? { ...x, category: c } : x)));
+        return c;
+      });
+    }
     if (obsidian.enabled && obsidian.autosave && !flags.demo && !saved.obsidianAt) {
-      sendToObsidian(saved, registry[target].label).catch((e: Error) => notify(e.message, { lead: "Obsidian" }));
+      void category.then((c) =>
+        sendToObsidian({ ...saved, category: c }, registry[target].label).catch((e: Error) => notify(e.message, { lead: "Obsidian" })),
+      );
     }
     setFlyingId(editingId ?? draftId);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.

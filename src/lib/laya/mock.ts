@@ -331,15 +331,3 @@ export function mockClassify(text: string): IntentResult {
     source: "mock",
   };
 }
-
-export async function mockClassifyAsync(text: string, signal?: AbortSignal): Promise<IntentResult> {
-  const result = mockClassify(text);
-  await new Promise<void>((resolve, reject) => {
-    const id = setTimeout(resolve, result.latencyMs);
-    signal?.addEventListener("abort", () => {
-      clearTimeout(id);
-      reject(new DOMException("Aborted", "AbortError"));
-    });
-  });
-  return result;
-}
