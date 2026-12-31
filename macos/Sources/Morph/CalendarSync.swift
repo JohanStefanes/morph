@@ -48,7 +48,8 @@ enum CalendarSync {
 
         try store.save(event, span: .futureEvents, commit: true)
         var ids = UserDefaults.standard.dictionary(forKey: idsKey) as? [String: String] ?? [:]
-        ids[uid] = event.eventIdentifier
+        // Both ids: the local one can change in a full sync with the account, the external one can't.
+        ids[uid] = "\(event.eventIdentifier ?? "")|\(event.calendarItemExternalIdentifier ?? "")"
         UserDefaults.standard.set(ids, forKey: idsKey)
         logCalendars("saved \"\(event.title ?? "")\" at \(start) to \(event.calendar.calendarIdentifier)")
         return "\(event.calendar.title) (\(event.calendar.source.title))"
@@ -105,7 +106,11 @@ enum CalendarSync {
 
     private static func existing(_ uid: String) -> EKEvent? {
         let ids = UserDefaults.standard.dictionary(forKey: idsKey) as? [String: String] ?? [:]
-        return ids[uid].flatMap { store.event(withIdentifier: $0) }
+        guard let id = ids[uid] else { return nil }
+        let parts = id.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        if let event = store.event(withIdentifier: parts[0]) { return event }
+        guard parts.count == 2, !parts[1].isEmpty else { return nil }
+        return store.calendarItems(withExternalIdentifier: parts[1]).compactMap { $0 as? EKEvent }.first
     }
 
     private static func targetCalendar() throws -> EKCalendar {

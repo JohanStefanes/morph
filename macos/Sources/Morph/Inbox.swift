@@ -15,8 +15,11 @@ final class Inbox {
     private var running = false
     private var again = false
     private var timer: Timer?
-    /// Normalized text → when it was filed and what it became, for both paths.
-    private var recent: [String: (at: Date, reply: [String: Any])] = [:]
+    /// Normalized text → when it was last filed, what it became, and how many copies are still
+    /// on their way: above zero, filed directly and the inbox copy hasn't come; below, the reverse.
+    /// So the same text said twice ("coffee 5", twice a morning) is filed twice.
+    /// shortcut: a text filed from the inbox whose direct send never arrived swallows one identical direct send within the window.
+    private var recent: [String: (at: Date, reply: [String: Any], owed: Int)] = [:]
     private static let window: TimeInterval = 30 * 60
 
     init(ingest: @escaping Ingest) {
@@ -38,9 +41,13 @@ final class Inbox {
     /// earlier result is returned). Either way the inbox copy is skipped when it arrives.
     func direct(_ text: String) async throws -> [String: Any] {
         prune()
-        if let seen = recent[Self.normalize(text)] { return seen.reply }
+        let key = Self.normalize(text)
+        if let seen = recent[key], seen.owed < 0 {
+            recent[key]?.owed += 1
+            return seen.reply
+        }
         let reply = try await ingest(text, nil)
-        recent[Self.normalize(text)] = (Date(), reply)
+        recent[key] = (Date(), reply, (recent[key]?.owed ?? 0) + 1)
         return reply
     }
 
@@ -67,9 +74,11 @@ final class Inbox {
                 let text = [reminder.title, reminder.notes].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                 let key = Self.normalize(text)
                 do {
-                    if !text.isEmpty && recent[key] == nil {
+                    if let seen = recent[key], seen.owed > 0 {
+                        recent[key]?.owed -= 1
+                    } else if !text.isEmpty {
                         let reply = try await ingest(text, reminder.creationDate)
-                        recent[key] = (Date(), reply)
+                        recent[key] = (Date(), reply, (recent[key]?.owed ?? 0) - 1)
                         Self.log("filed \"\(text.prefix(60))\" from the inbox → \(reply["card"] ?? "?")")
                     }
                     try store.remove(reminder, commit: true)

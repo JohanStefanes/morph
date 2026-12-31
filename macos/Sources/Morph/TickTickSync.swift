@@ -101,34 +101,57 @@ enum TickTickSync {
         var list: String? = nil
     }
 
+    /// One at a time. The sync reads what Morph remembers, waits on the network and writes it
+    /// back; a save that slipped in between would be overwritten, and its task forgotten.
+    private static var turn: Task<Void, Never>?
+
+    private static func inTurn<T: Sendable>(_ work: @escaping @MainActor () async throws -> T) async throws -> T {
+        let before = turn
+        let task = Task { @MainActor () throws -> T in
+            await before?.value
+            return try await work()
+        }
+        turn = Task { @MainActor in _ = try? await task.value }
+        return try await task.value
+    }
+
     static func save(uid: String, kind: String, items: [[String: Any]], list: String? = nil) async throws -> String {
         guard isConnected else { throw notConnected }
         let items = items.compactMap { raw -> Item? in
             guard let title = raw["title"] as? String, !title.isEmpty else { return nil }
             return Item(title: title, due: date(raw["due"]), hasTime: raw["hasTime"] as? Bool ?? false, alertMinutes: raw["alertMinutes"] as? Int)
         }
-        do {
-            try await flush()
-            return try await apply(uid: uid, kind: kind, items: items, list: list)
-        } catch where isOffline(error) {
-            queue(uid, Pending(kind: kind, items: items, list: list))
-            return "TickTick (sends when online)"
+        return try await inTurn {
+            do {
+                try await flush()
+                return try await apply(uid: uid, kind: kind, items: items, list: list)
+            } catch where isOffline(error) {
+                queue(uid, Pending(kind: kind, items: items, list: list))
+                return "TickTick (sends when online)"
+            }
         }
     }
 
     static func remove(uid: String) async throws {
-        guard isConnected, !stored(uid).isEmpty || pending[uid] != nil else { return }
-        do {
-            try await flush()
-            try await deleteAll(uid)
-        } catch where isOffline(error) {
-            queue(uid, Pending(kind: "", items: nil))
+        guard isConnected else { return }
+        try await inTurn {
+            guard !stored(uid).isEmpty || pending[uid] != nil else { return }
+            do {
+                try await flush()
+                try await deleteAll(uid)
+            } catch where isOffline(error) {
+                queue(uid, Pending(kind: "", items: nil))
+            }
         }
     }
 
     /// Checks off the card's tasks in TickTick (the page's "Mark done").
     static func complete(uid: String) async throws {
         guard isConnected else { throw notConnected }
+        try await inTurn { try await completeNow(uid) }
+    }
+
+    private static func completeNow(_ uid: String) async throws {
         var tasks = stored(uid)
         defer { remember(uid, tasks) }
         do {
@@ -289,8 +312,13 @@ enum TickTickSync {
     /// update theirs, finished or deleted ones leave, and Morph's own cards learn what's checked
     /// off. Runs on the timer and when the panel opens; `soon` skips it if it ran in the last 20 s.
     static func refresh(soon: Bool = false) async {
-        guard isConnected, let onRefresh, !(soon && Date().timeIntervalSince(lastRefresh) < 20) else { return }
+        guard isConnected, !(soon && Date().timeIntervalSince(lastRefresh) < 20) else { return }
         lastRefresh = Date()
+        try? await inTurn { await refreshNow() }
+    }
+
+    private static func refreshNow() async {
+        guard isConnected, let onRefresh else { return }
         try? await flush()
         var all: [String: [Stored]] = decode(UserDefaults.standard.data(forKey: tasksKey)) ?? [:]
         var imported = Set(UserDefaults.standard.stringArray(forKey: importedKey) ?? [])
@@ -471,6 +499,7 @@ enum TickTickSync {
     }
 
     private static func isOffline(_ error: Error) -> Bool {
+        if error is Busy { return true }
         guard let error = error as? URLError else { return false }
         return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed]
             .contains(error.code)
@@ -495,6 +524,12 @@ enum TickTickSync {
 
     private struct NotFound: Error {}
 
+    /// TickTick is overloaded or down (429, 5xx): like being offline, the change waits.
+    private struct Busy: LocalizedError {
+        let status: Int
+        var errorDescription: String? { "TickTick is busy right now (\(status)). Morph will try again." }
+    }
+
     private static var notConnected: CalendarSync.Failure {
         CalendarSync.Failure(message: "TickTick isn't connected. Connect it from Morph's menu → Connect TickTick…")
     }
@@ -515,9 +550,13 @@ enum TickTickSync {
         case 401:
             if !retried, try await refreshToken() { return try await call(method, path, body, retried: true) }
             Keychain.set(tokenAccount, nil)
+            // This can happen in the background sync, where nobody reads the error.
+            Notifier.post(title: "TickTick signed Morph out", body: "Reminders go to Apple Reminders until you connect it again from Morph's menu.")
             throw CalendarSync.Failure(message: "TickTick signed Morph out. Connect it again from Morph's menu → Connect TickTick…")
         case 404:
             throw NotFound()
+        case let status where status == 429 || status >= 500:
+            throw Busy(status: status)
         case let status:
             let detail = String(data: data.prefix(200), encoding: .utf8) ?? ""
             throw CalendarSync.Failure(message: "TickTick answered \(status). \(detail)")

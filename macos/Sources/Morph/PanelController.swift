@@ -256,13 +256,15 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
 
     private func attemptLoad() {
         Task {
-            let reachable = await Services.isReachable(url: Config.morphURL)
-            if reachable {
+            switch await Services.morphPage(at: Config.morphURL) {
+            case .morph:
                 self.webView.load(URLRequest(url: Config.morphURL))
-            } else {
-                await MainActor.run {
-                    self.scheduleRetry()
-                }
+            case .somethingElse:
+                // Another project's dev server on Morph's port: don't show it in the panel.
+                self.statusLabel.stringValue = "Port \(Config.morphPort) is used by another app. Stop it, or set MorphPort."
+                self.scheduleRetry()
+            case .nothing:
+                self.scheduleRetry()
             }
         }
     }

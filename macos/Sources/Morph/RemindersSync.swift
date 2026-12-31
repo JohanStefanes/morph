@@ -17,7 +17,7 @@ enum RemindersSync {
         try await requestAccess()
         let list = try targetList(kind)
         var old = existing(uid)
-        var ids: [String] = []
+        var saved: [EKReminder] = []
         for item in items {
             guard let title = item["title"] as? String, !title.isEmpty else { continue }
             let reminder: EKReminder
@@ -30,11 +30,12 @@ enum RemindersSync {
             }
             setDue(reminder, date(item["due"]), hasTime: item["hasTime"] as? Bool ?? false)
             try store.save(reminder, commit: false)
-            ids.append(reminder.calendarItemIdentifier)
+            saved.append(reminder)
         }
         for gone in old { try store.remove(gone, commit: false) }
         try store.commit()
-        remember(uid, ids)
+        // Both ids, read after the commit: the local one can change in a full iCloud sync, the external one can't.
+        remember(uid, saved.map { "\($0.calendarItemIdentifier)|\($0.calendarItemExternalIdentifier ?? "")" })
         return "\(list.title) (\(list.source.title))"
     }
 
@@ -82,7 +83,12 @@ enum RemindersSync {
 
     private static func existing(_ uid: String) -> [EKReminder] {
         let all = UserDefaults.standard.dictionary(forKey: idsKey) as? [String: [String]] ?? [:]
-        return (all[uid] ?? []).compactMap { store.calendarItem(withIdentifier: $0) as? EKReminder }
+        return (all[uid] ?? []).compactMap { id in
+            let parts = id.split(separator: "|", maxSplits: 1).map(String.init)
+            if let local = parts.first, let reminder = store.calendarItem(withIdentifier: local) as? EKReminder { return reminder }
+            guard parts.count == 2, !parts[1].isEmpty else { return nil }
+            return store.calendarItems(withExternalIdentifier: parts[1]).compactMap { $0 as? EKReminder }.first
+        }
     }
 
     private static func remember(_ uid: String, _ ids: [String]?) {
