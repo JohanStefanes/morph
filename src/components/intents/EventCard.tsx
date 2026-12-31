@@ -1,18 +1,23 @@
 "use client";
 
-import { CalendarDays, Clock, MapPin, Phone, Video } from "lucide-react";
+import { CalendarDays, Clock, MapPin, Phone, TriangleAlert, Video } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useClashes } from "@/lib/actions/nativeCalendar";
 import type { EventData } from "@/lib/parse/event";
-import { Chip, Field, formatWhen, IconSwap, Missing, Placeholder } from "./shared";
+import { Chip, Field, formatWhen, IconSwap, Placeholder, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function EventCard({ data, signals, interactive }: CardProps<EventData>) {
   const [override, setOverride] = useState<Date | null>(null);
   const date = override ?? data.date;
   const when = date ? formatWhen(date, data.hasTime) : null;
+  const clashes = useClashes(data.title, date, data.hasTime);
+
+  useStage({ date });
+  useHero({ text: data.title || "Untitled event", muted: !data.title });
 
   const mode = data.link ? "video_call" : signals.eventMode;
   const placeIcon = mode === "video_call" ? Video : mode === "phone_call" ? Phone : MapPin;
@@ -20,14 +25,6 @@ export function EventCard({ data, signals, interactive }: CardProps<EventData>) 
 
   return (
     <div className="flex flex-col gap-3">
-      <Field index={0}>
-        {data.title ? (
-          <h2 className="text-[17px] leading-6 font-[550] tracking-[-0.01em] text-balance">{data.title}</h2>
-        ) : (
-          <Missing>Untitled event</Missing>
-        )}
-      </Field>
-
       <Field index={1} className="flex flex-wrap items-center gap-2">
         <Popover>
           <PopoverTrigger asChild disabled={!interactive}>
@@ -40,6 +37,14 @@ export function EventCard({ data, signals, interactive }: CardProps<EventData>) 
           </PopoverContent>
         </Popover>
         {when?.time ? <Chip icon={Clock}>{when.time}</Chip> : <Placeholder insert=" at ">Add time</Placeholder>}
+        {clashes.length > 0 && (
+          <p className="flex w-full items-center gap-1.5 text-[14px] leading-5 text-caution-text">
+            <TriangleAlert className="size-4 shrink-0" aria-hidden />
+            <span>
+              Clashes with {clashes.map((c) => `${c.title} ${hm(c.start)}–${hm(c.end)}`).join(", ")}
+            </span>
+          </p>
+        )}
       </Field>
 
       <Field index={2} className="flex items-center gap-2 text-[15px] leading-[22px] text-ink-2">
@@ -68,6 +73,8 @@ export function EventCard({ data, signals, interactive }: CardProps<EventData>) 
     </div>
   );
 }
+
+const hm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 function withTime(day: Date, prev: Date | null) {
   const d = new Date(day);

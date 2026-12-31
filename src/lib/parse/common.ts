@@ -62,22 +62,83 @@ export type DateHit = {
   index: number;
 };
 
+/**
+ * Parts of the day chrono reads as a clock time (mittag → 12:00) without marking the hour
+ * certain. Bare German "morgen" means tomorrow, so only "morgens" counts.
+ */
+const PART_OF_DAY = /(?<![\p{L}])(?:vor|nach)?(?:mittags?|abends?)(?![\p{L}])|(?<![\p{L}])(?:morgens|noon|morning|afternoon|evening)(?![\p{L}])/iu;
+
+/** "15.11.", "15.11.2026", "30.11.–2.12.", "19.–22.11.": the trailing dot keeps prices like 64.50 out. */
+const DOTTED_RANGE = /(?<![\d.])(\d{1,2})\.(?:(\d{1,2})\.?)?\s*[–—-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2}(?!\d))?/;
+const DOTTED = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2}(?!\d))?/;
+
+function dayOf(year: number, month: number, day: number): Date | null {
+  const d = new Date(year, month - 1, day);
+  return d.getMonth() === month - 1 && d.getDate() === day ? d : null;
+}
+
+/** Swiss numeric dates, which chrono doesn't read. Without a year it's the next one to come. */
+function findDotted(text: string, ref: Date): DateHit | null {
+  const today = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
+  const yearOf = (raw: string | undefined) => (raw ? (raw.length === 2 ? 2000 + Number(raw) : Number(raw)) : null);
+
+  let start: Date | null = null;
+  let end: Date | null = null;
+  let m = text.match(DOTTED_RANGE);
+  if (m && m.index !== undefined) {
+    const year = yearOf(m[5]);
+    const [d1, m2, d2] = [Number(m[1]), Number(m[4]), Number(m[3])];
+    const m1 = m[2] ? Number(m[2]) : m2;
+    const y = year ?? ref.getFullYear();
+    end = dayOf(y, m2, d2);
+    start = dayOf(m1 > m2 ? y - 1 : y, m1, d1);
+    if (start && end && year === null && end < today) {
+      start = dayOf(start.getFullYear() + 1, m1, d1);
+      end = dayOf(y + 1, m2, d2);
+    }
+  }
+  if (!start || !end) {
+    m = text.match(DOTTED);
+    if (!m || m.index === undefined) return null;
+    const year = yearOf(m[3]);
+    start = dayOf(year ?? ref.getFullYear(), Number(m[2]), Number(m[1]));
+    if (start && year === null && start < today) start = dayOf(ref.getFullYear() + 1, Number(m[2]), Number(m[1]));
+    end = null;
+  }
+  if (!start || m?.index === undefined) return null;
+
+  // A clock time right after the date belongs to it: "15.11. 18:00", "15.11. um 19 Uhr".
+  let length = m[0].length;
+  let hasTime = false;
+  const after = text.slice(m.index + length);
+  const gap = after.length - after.trimStart().length;
+  const time = [chrono.parse(after, ref)[0], chrono.de.parse(after, ref)[0]].find(
+    (r) => r && r.index === gap && r.start.isCertain("hour") && !r.start.isCertain("day"),
+  );
+  if (time) {
+    start.setHours(time.start.get("hour") ?? 0, time.start.get("minute") ?? 0);
+    length += gap + time.text.length;
+    hasTime = true;
+  }
+  return { start, end, hasTime, text: text.slice(m.index, m.index + length), index: m.index };
+}
+
 /** English and German: the match that starts first wins, the longer one on a tie. */
 export function findDate(text: string, ref: Date = new Date()): DateHit | null {
-  const candidates = [chrono.parse(text, ref, { forwardDate: true })[0], chrono.de.parse(text, ref, { forwardDate: true })[0]]
+  const parsed: DateHit[] = [chrono.parse(text, ref, { forwardDate: true })[0], chrono.de.parse(text, ref, { forwardDate: true })[0]]
     .filter((r) => r !== undefined)
-    .sort((a, b) => a.index - b.index || b.text.length - a.text.length);
-  const r = candidates[0];
-  if (!r) return null;
-  // chrono is happy to read a bare number as a date; require something date-like.
-  if (/^\d+$/.test(r.text.trim())) return null;
-  return {
-    start: r.start.date(),
-    end: r.end ? r.end.date() : null,
-    hasTime: r.start.isCertain("hour"),
-    text: r.text,
-    index: r.index,
-  };
+    // chrono is happy to read a bare number as a date; require something date-like.
+    .filter((r) => !/^\d+$/.test(r.text.trim()))
+    .map((r) => ({
+      start: r.start.date(),
+      end: r.end ? r.end.date() : null,
+      hasTime: r.start.isCertain("hour") || PART_OF_DAY.test(r.text),
+      text: r.text,
+      index: r.index,
+    }));
+  const dotted = findDotted(text, ref);
+  const candidates = (dotted ? [dotted, ...parsed] : parsed).sort((a, b) => a.index - b.index || b.text.length - a.text.length);
+  return candidates[0] ?? null;
 }
 
 export function removeRange(text: string, index: number, length: number) {

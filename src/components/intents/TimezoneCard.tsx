@@ -1,9 +1,8 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { dayShift, formatIn, type TimezoneData } from "@/lib/parse/timezone";
-import { Chip, Field, HeroNumber, Meta, Missing } from "./shared";
+import { Chip, Field, Meta, Missing, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function TimezoneCard({ data }: CardProps<TimezoneData>) {
@@ -15,31 +14,31 @@ export function TimezoneCard({ data }: CardProps<TimezoneData>) {
     return () => clearInterval(id);
   }, [data.isNow]);
 
-  if (!data.to || !data.instant) {
+  useStage(data.isNow ? { at: now } : {});
+
+  const at = data.isNow ? now : data.instant;
+  useHero(data.to && at ? { text: formatIn(data.to.tz, at), size: "value" } : { text: "—", size: "value", muted: true });
+
+  if (!data.to || !data.instant || !at) {
     return (
       <Field index={0}>
         <Missing>Add a place or zone, like “3pm pst in ist” or “time in tokyo”</Missing>
       </Field>
     );
   }
-  const at = data.isNow ? now : data.instant;
   const shift = dayShift(data.from.tz, data.to.tz, at);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <Field index={0} className="flex flex-col gap-2">
-        <HeroNumber className="text-ink-2">{formatIn(data.from.tz, at)}</HeroNumber>
-        <Chip>{data.from.label}</Chip>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <Field index={0}>
+        <Meta>
+          {shift !== 0 && (shift > 0 ? "next day, " : "previous day, ")}in {data.to.label}
+        </Meta>
       </Field>
-      <Field index={1} className="text-muted-foreground">
-        <ArrowRight className="size-5" aria-hidden />
-      </Field>
-      <Field index={2} className="flex flex-col items-end gap-2">
-        <HeroNumber>{formatIn(data.to.tz, at)}</HeroNumber>
-        <div className="flex items-center gap-2">
-          {shift !== 0 && <Meta>{shift > 0 ? "next day" : "previous day"}</Meta>}
-          <Chip>{data.to.label}</Chip>
-        </div>
+      <Field index={1}>
+        <Chip>
+          <span className="tabular-nums">{formatIn(data.from.tz, at)}</span> {data.from.label}
+        </Chip>
       </Field>
     </div>
   );

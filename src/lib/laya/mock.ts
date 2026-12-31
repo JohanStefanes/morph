@@ -1,6 +1,8 @@
 import { completenessFor } from "@/lib/parse";
 import { REFERENCE_RE } from "@/lib/parse/color";
 import { ZONES } from "@/lib/parse/timezone";
+import { LANGUAGE_TAIL_RE, TRANSLATE_RE } from "@/lib/parse/translate";
+import { WEATHER_RE } from "@/lib/parse/weather";
 import {
   type Answer,
   type CardIntent,
@@ -25,6 +27,8 @@ export const MOCK_MODEL = "laya-offline";
 const has = (re: RegExp, t: string) => re.test(t);
 
 const DATE_WORDS = /\b(today|tonight|tomorrow|tmrw|mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?|next week|this week|noon|midnight|morning|evening|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/;
+/** Swiss numeric dates: "15.11.", "15.11.2026"; a range ("30.11–2.12.") ends in one. */
+const DOTTED_DATE = /(?<![\d.])\d{1,2}\.\d{1,2}\./;
 const GATHER = /\b(dinner|lunch|breakfast|brunch|coffee|meeting|meet|call|sync|standup|party|drinks|date|catch ?up|interview|appointment|hangout|1:1|session with|with [a-z]+)\b/;
 const UNIT = "(meilen|fuss|fuß|zoll|tassen?|pfund|gramm|grad|zentimeter|km|kms|kilomet(er|re)s?|mi|miles?|m|met(er|re)s?|cm|mm|ft|feet|foot|in|inch(es)?|yd|yards?|kg|kgs|kilos?|g|grams?|lbs?|pounds?|oz|ounces?|l|lit(er|re)s?|ml|gal(lons?)?|cups?|°?c|°?f|celsius|fahrenheit|kelvin|mph|kph|km/h)";
 const CONVERT_FULL = new RegExp(`\\d\\s*${UNIT}\\s+(to|in|into|as|nach|zu|auf)\\s+${UNIT}\\b`);
@@ -35,6 +39,8 @@ const COLOR_WORDS = /\b(red|crimson|scarlet|maroon|burgundy|pink|rose|coral|salm
 const COLOR_REFERENCE = new RegExp(REFERENCE_RE.source, "i");
 
 const ZONE_WORD = new RegExp(`\\b(${Object.keys(ZONES).sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
+/** "14.30" as the Swiss write a time: an hour, a dot, two minute digits, and no third part (that's a date). */
+export const DOTTED_CLOCK = /(?<![\d.])(?:[01]?\d|2[0-3])\.[0-5]\d(?![\d.])/;
 const CLOCK = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(noon|midnight)\b/;
 
 /**
@@ -48,7 +54,7 @@ const DE = {
   dateWords: W("heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|nächste woche|diese woche|mittag|abend|uhr|um \\d{1,2}"),
   gather: W("termin|treffen|meeting|sitzung|besprechung|abendessen|mittagessen|zmittag|znacht|zmorge|frühstück|brunch|kaffee|kafi|apéro|apero|party|geburtstag|anruf|telefonat|call|vorstellungsgespräch|mit \\p{L}+"),
   // Stems only: these appear inside compounds ("Zahnarzttermin") but not inside English words.
-  appointment: /(arzt|coiffeur|friseur|physio)/u,
+  appointment: /(arzt|coiffeur|friseur|physio|fahrschul|fahrstunde|nachhilfe|therap|massage)/u,
   reminder: W("erinnere? mich|erinnerung|nicht vergessen|denk (daran|dran)|vergiss nicht"),
   shopping: W("kaufen|einkaufen|besorgen|posten|einkaufsliste"),
   timerUnit: /\d+\s*(minuten|min|stunden?|std|sekunden?|sek)(?![\p{L}])/u,
@@ -130,6 +136,11 @@ function intentScores(raw: string): Scores {
   const zoneHits = t.match(ZONE_WORD)?.length ?? 0;
   if (zoneHits >= 2 && (has(CLOCK, t) || has(/\b(in|to)\b/, t))) add("timezone", 7);
   else if (zoneHits === 1 && (has(CLOCK, t) || has(/\btime\b/, t))) add("timezone", 5.5);
+  // Weather: "weather in zurich rn", "will it rain tomorrow", "wetter morgen in Bern"
+  if (has(WEATHER_RE, t)) add("weather", 7);
+  // Translate: "translate good morning to french", "was heisst Bahnhof auf Englisch", "merci in english?"
+  if (has(TRANSLATE_RE, t)) add("translate", 7.5);
+  else if (has(LANGUAGE_TAIL_RE, t) && words.length <= 8) add("translate", 5);
   // Random: dice, coins, "random number", "pick one"
   if (has(/\b(roll|flip|toss)\b|\b\d*d\d+\b|\bcoin\b|\bdice\b|\b(roll|throw|a|one) die\b|\brandom\b|\b(pick|choose) (one|a random|for me|a number)\b|\bheads or tails\b/, t) && !has(/\brandom (thought|idea|note|question)\b/, t)) add("random", 6.5);
   // Goal: "4 of 12 books", "save 50000, saved 12000", "goal"
@@ -159,7 +170,12 @@ function intentScores(raw: string): Scores {
   if (has(DE.note, t) || has(/\brandom (thought|idea|note)\b/, t)) add("note", 2);
   if (has(DE.color, t)) add("color", words.length <= 3 ? 4 : 2.5);
   // "Migros 64.50", "coffee 5.20": a short label with a price is an expense.
-  if (has(/\d+[.,]\d{2}(?!\d)/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t)) add("expense", 4);
+  // Unless it's a get-together with a Swiss clock time: "meeting 14.30".
+  const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
+  // Only words that are never something you buy: "coffee 4.50" stays a price.
+  const dottedClock = (has(/\b(meeting|call|sync|standup|interview|appointment|termin|sitzung|besprechung)\b/, t) || has(DE.appointment, t)) && has(DOTTED_CLOCK, t);
+  if (dottedClock) add("event", 2.5);
+  else if (has(/\d+[.,]\d{2}(?![\d.])/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t) && !has(DOTTED_DATE, t)) add("expense", 4);
   if (has(DE.merchant, t) && num) add("expense", 3);
 
   const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
@@ -167,9 +183,10 @@ function intentScores(raw: string): Scores {
   else if (listSeps === 1 && has(/^(buy|get|todo|to do|groceries)\b/, t)) add("todo", 3);
   if (has(/^(buy|get|pick up|grab)\b/, t)) add("todo", 2);
   if (has(DE.shopping, t)) add("todo", listSeps >= 1 ? 2 : 1);
-  const gather = has(GATHER, t) || has(DE.gather, t) || has(DE.appointment, t);
   if (has(DATE_WORDS, t) || has(DE.dateWords, t)) add("event", gather || words.length <= 6 ? 2.5 : 1);
   if (gather) add("event", 3);
+  // A written-out date ("15.11. Schuler catalogue goes live") is something happening that day.
+  if (has(DOTTED_DATE, t)) add("event", 4.5);
   if (has(/\b(on|over|via) (zoom|meet|teams|facetime)\b/, t)) add("event", 2);
   if (has(/\b(i think|i feel|felt|feeling|thinking|wonder|realized|idea|thought|maybe we)\b/, t)) add("note", 2);
   if (words.length >= 8) add("note", 3);
@@ -205,6 +222,17 @@ function intentScores(raw: string): Scores {
     s.event = Math.min(s.event ?? 0, 2);
     s.convert = Math.min(s.convert ?? 0, 1);
     s.timer = Math.min(s.timer ?? 0, 1);
+  }
+  // "weather in zurich" names a city, but it's not asking the time there or planning a trip.
+  if ((s.weather ?? 0) >= 7) {
+    s.timezone = Math.min(s.timezone ?? 0, 2);
+    s.travel = Math.min(s.travel ?? 0, 2);
+    s.event = Math.min(s.event ?? 0, 2);
+    s.convert = Math.min(s.convert ?? 0, 1);
+  }
+  // The text being translated can look like anything: a reminder, a poll, a date.
+  if ((s.translate ?? 0) >= 5) {
+    for (const k of INTENT_KEYS) if (k !== "translate" && k !== "none") s[k] = Math.min(s[k] ?? 0, 2);
   }
   if ((s.random ?? 0) >= 6) {
     s.poll = Math.min(s.poll ?? 0, 2);

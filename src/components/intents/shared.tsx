@@ -2,8 +2,10 @@
 
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Plus, type LucideIcon } from "lucide-react";
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from "react";
+import type { Hero } from "@/lib/hero";
 import { spring, tween } from "@/lib/motion";
+import type { StageExtra } from "@/lib/stage/shapes";
 import { cn } from "@/lib/utils";
 
 /** Lets a card write back into the main input — the text stays the source of truth. */
@@ -12,6 +14,34 @@ export const DraftContext = createContext<{
   /** A choice made on the card that the text doesn't carry (e.g. an expense category), kept when saving. */
   setCategory?: (category: string | null) => void;
 } | null>(null);
+
+/** Lets a card's own controls (steppers, sliders, a running clock) reach the drawing above it. */
+export const StageContext = createContext<(extra: StageExtra) => void>(() => {});
+
+/** Reports the values the drawing should show. Pass only primitives, dates or number arrays. */
+export function useStage(extra: StageExtra) {
+  const report = useContext(StageContext);
+  const key = JSON.stringify(extra);
+  useEffect(() => {
+    report(extra);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in for `extra`, a new object every render
+  }, [key, report]);
+}
+
+/** Takes the main value from the details to the card, which draws it. */
+export const HeroContext = createContext<(hero: Hero | null) => void>(() => {});
+
+/** Hands the card its main value; null when there's none (a checklist, or a hint instead). */
+export function useHero(hero: Hero | null) {
+  const report = useContext(HeroContext);
+  // `format` changes what's shown too (a new currency), so the key holds its output.
+  const key = JSON.stringify(hero && "value" in hero ? [hero.value, hero.format(hero.value)] : hero);
+  // Before paint, so the value never lags behind the details.
+  useLayoutEffect(() => {
+    report(hero);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in for `hero`, a new object every render
+  }, [key, report]);
+}
 
 const placeholderClass =
   "inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground";
@@ -68,14 +98,13 @@ export function Chip({ icon: Icon, children, className }: { icon?: LucideIcon; c
   );
 }
 
-/** Fields stagger in 30ms apart; `layout="position"` stops text stretching during the morph. */
+/** Fields stagger in 30ms apart. They move at once when the value above them changes height, so the two never overlap. */
 export function Field({ index = 0, children, className }: { index?: number; children: ReactNode; className?: string }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
-      layout="position"
       initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
       transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 + index * 0.03 }}
       className={className}
     >
@@ -113,7 +142,7 @@ export function IconSwap({ icon: Icon, className, iconClassName = "size-4" }: { 
         <motion.span
           key={Icon.displayName ?? Icon.name}
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
-          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+          animate={{ opacity: 1, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
           transition={reduce ? tween.fade : tween.icon}
           className="grid place-items-center"
@@ -125,12 +154,8 @@ export function IconSwap({ icon: Icon, className, iconClassName = "size-4" }: { 
   );
 }
 
-export function HeroNumber({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[32px] leading-9 font-[550] tracking-[-0.02em] tabular-nums", className)}>{children}</div>;
-}
-
 export function Meta({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[13px] leading-[18px] font-medium text-muted-foreground", className)}>{children}</div>;
+  return <div className={cn("text-[15px] leading-5 text-muted-foreground", className)}>{children}</div>;
 }
 
 export function formatWhen(date: Date, hasTime: boolean, now = new Date()) {

@@ -8,27 +8,71 @@ export const savedItemSchema = z.object({
   summary: z.string(),
   text: z.string(),
   createdAt: z.number(),
+  /** When the text was last rewritten (an edit); "friday" in it counts from then, not from createdAt. */
+  textAt: z.number().nullish(),
   /** When a reminder or timer should alert (ms since epoch), and when it did. */
   dueAt: z.number().nullish(),
   firedAt: z.number().nullish(),
   /** Expense category as classified when saved; the text alone doesn't carry it. */
   category: z.string().nullish(),
+  /** When the card was written to Apple Reminders or TickTick, which then does the alerting. */
+  remindersAt: z.number().nullish(),
+  /** When the card was checked off in TickTick (every item, for a checklist); null once reopened. */
+  doneAt: z.number().nullish(),
+  /** Checklist items checked off in TickTick, by title. */
+  doneItems: z.array(z.string()).nullish(),
+  /** When the card's tasks were last written to TickTick (so it can be checked off from here). */
+  tickTickAt: z.number().nullish(),
+  /**
+   * A task mirrored from TickTick (the Mac app keeps these in step): its title and date there,
+   * which win over reading the text, and the list it's in. Cleared when the card is edited in
+   * Morph, until TickTick has the edit.
+   */
+  tickTick: z
+    .object({ title: z.string(), due: z.number().nullable(), hasTime: z.boolean(), list: z.string(), projectId: z.string() })
+    .nullish(),
+  /** When the card was added to the calendar (Outlook) with "Add to Outlook"; edits then update it. */
+  calendarAt: z.number().nullish(),
   /** When the card was written to the Obsidian vault. */
   obsidianAt: z.number().nullish(),
 });
 export type SavedItem = z.infer<typeof savedItemSchema>;
 
+/** The day a card's text is read against: "tomorrow" means the day after it was written (or last edited). */
+export const refOf = (item: Pick<SavedItem, "createdAt" | "textAt">) => new Date(item.textAt ?? item.createdAt);
+
 const KEY = "morph:saved:v1";
+/** What was in storage the last time some of it couldn't be read, so nothing is ever silently dropped. */
+const UNREADABLE_KEY = "morph:saved:v1:unreadable";
 const EMPTY: SavedItem[] = [];
 let items: SavedItem[] | null = null;
 /** Demo mode records into memory only, so it never touches the user's saved list. */
 let ephemeral = false;
 const listeners = new Set<() => void>();
 
+/** The readable cards in a stored list; one bad entry (a card type from another version) doesn't cost the rest. */
+export function readStored(raw: string | null): { items: SavedItem[]; unreadable: boolean } {
+  if (!raw) return { items: [], unreadable: false };
+  try {
+    const list: unknown = JSON.parse(raw);
+    if (!Array.isArray(list)) return { items: [], unreadable: true };
+    const items = list.flatMap((entry) => {
+      const parsed = savedItemSchema.safeParse(entry);
+      return parsed.success ? [parsed.data] : [];
+    });
+    return { items, unreadable: items.length < list.length };
+  } catch {
+    return { items: [], unreadable: true };
+  }
+}
+
 function load(): SavedItem[] {
   try {
-    const parsed = z.array(savedItemSchema).safeParse(JSON.parse(localStorage.getItem(KEY) ?? "[]"));
-    return parsed.success ? parsed.data : [];
+    const raw = localStorage.getItem(KEY);
+    const { items, unreadable } = readStored(raw);
+    // The next save rewrites the list without the unreadable entries: keep the original first.
+    if (unreadable && raw) localStorage.setItem(UNREADABLE_KEY, raw);
+    return items;
   } catch {
     return [];
   }

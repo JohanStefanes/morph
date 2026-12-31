@@ -331,3 +331,37 @@ describe("goal", () => {
   test("money with k", () => expect(parseGoal("save 50k for a trip, saved 12k")).toMatchObject({ current: 12000, target: 50000 }));
   test("no target", () => expect(parseGoal("learn piano").target).toBeNull());
 });
+
+import { parseWeather, skyFor } from "@/lib/parse/weather";
+
+describe("weather", () => {
+  test("weather in zurich rn", () => expect(parseWeather("weather in zurich rn")).toEqual({ place: "Zurich", day: "now", span: 1 }));
+  test("multi-word place, tomorrow", () => expect(parseWeather("what's the weather in new york tomorrow?")).toEqual({ place: "New York", day: "tomorrow", span: 1 }));
+  test("German", () => expect(parseWeather("wie ist das Wetter heute in Zürich")).toEqual({ place: "Zürich", day: "today", span: 1 }));
+  test("next 3 days", () => expect(parseWeather("weather in zurich in the next 3 days")).toEqual({ place: "Zurich", day: "now", span: 3 }));
+  test("number word", () => expect(parseWeather("weather zurich next three days")).toMatchObject({ place: "Zurich", span: 3 }));
+  test("3-day forecast", () => expect(parseWeather("3-day forecast for zurich")).toMatchObject({ place: "Zurich", span: 3 }));
+  test("German span", () => expect(parseWeather("wetter in zürich die nächsten 3 tage")).toMatchObject({ place: "Zürich", span: 3 }));
+  test("this week", () => expect(parseWeather("weather in bern this week")).toMatchObject({ place: "Bern", span: 7 }));
+  test("span is capped", () => expect(parseWeather("weather next 30 days").span).toBe(7));
+  test("no place", () => expect(parseWeather("weather rn").place).toBeNull());
+  test("is it raining", () => expect(parseWeather("is it raining in london").place).toBe("London"));
+  test("sky codes", () => {
+    expect(skyFor(0).sky).toBe("clear");
+    expect(skyFor(61).sky).toBe("rain");
+    expect(skyFor(95).sky).toBe("storm");
+  });
+});
+
+import { parseTranslate } from "@/lib/parse/translate";
+
+describe("translate", () => {
+  test("translate X to Y", () => expect(parseTranslate("translate good morning to french")).toEqual({ text: "good morning", to: "fr" }));
+  test("keeps case", () => expect(parseTranslate("Translate: Where is the station? into Italian")).toEqual({ text: "Where is the station", to: "it" }));
+  test("last language wins", () => expect(parseTranslate("translate 'go to bed' to german")).toEqual({ text: "go to bed", to: "de" }));
+  test("how do you say", () => expect(parseTranslate("how do you say thank you in japanese?")).toEqual({ text: "thank you", to: "ja" }));
+  test("what does X mean", () => expect(parseTranslate("what does merci mean in english")).toEqual({ text: "merci", to: "en" }));
+  test("German", () => expect(parseTranslate("was heisst Bahnhof auf Englisch")).toEqual({ text: "Bahnhof", to: "en" }));
+  test("ins Französische", () => expect(parseTranslate("übersetze guten Morgen ins Französische")).toEqual({ text: "guten Morgen", to: "fr" }));
+  test("no language", () => expect(parseTranslate("translate Grüezi mitenand")).toEqual({ text: "Grüezi mitenand", to: null }));
+});

@@ -156,6 +156,16 @@ final class Services: ObservableObject {
         }
     }
 
+    enum Page { case morph, somethingElse, nothing }
+
+    /// Whether the page at `url` is Morph's (its title says so), some other server's, or nothing answers.
+    static func morphPage(at url: URL) async -> Page {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 3
+        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return .nothing }
+        return String(decoding: data, as: UTF8.self).contains("<title>Morph") ? .morph : .somethingElse
+    }
+
     static func isReachable(url: URL) async -> Bool {
         var request = URLRequest(url: url)
         request.timeoutInterval = 1.5

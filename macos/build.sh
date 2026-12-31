@@ -49,6 +49,16 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Morph adds the events you type to your calendar, so they sync to Outlook.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>Morph adds the events you type to your calendar, so they sync to Outlook.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Morph takes what you send from your iPhone Shortcut over the local network or Tailscale.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Morph adds your reminders and checklists to Reminders, so they reach your iPhone.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Morph adds your reminders and checklists to Reminders, so they reach your iPhone.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>
@@ -57,8 +67,10 @@ cat > "$CONTENTS_DIR/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "==> codesigning (ad-hoc)"
-codesign -s - --force --deep "$APP_DIR"
+# A real identity keeps macOS permissions (Calendars) across rebuilds; ad-hoc resets them each time.
+IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development|Developer ID Application/ {print $2; exit}')"
+echo "==> codesigning (${IDENTITY:-ad-hoc})"
+codesign -s "${IDENTITY:--}" --force --deep "$APP_DIR"
 
 echo "==> linting Info.plist"
 plutil -lint "$CONTENTS_DIR/Info.plist"

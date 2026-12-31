@@ -7,12 +7,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="light"
-      position="bottom-center"
+      position="top-center"
       offset={24}
-      mobileOffset={{ bottom: "max(16px, env(safe-area-inset-bottom))" }}
+      mobileOffset={{ top: "max(16px, env(safe-area-inset-top))" }}
       gap={8}
       visibleToasts={3}
-      swipeDirections={["left", "right", "bottom"]}
+      swipeDirections={["left", "right", "top"]}
       className="toaster group"
       {...props}
     />

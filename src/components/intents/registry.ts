@@ -1,8 +1,10 @@
 import {
   AlarmClock,
   CalendarClock,
+  CloudSun,
   Dices,
   Globe,
+  Languages,
   Target,
   Bell,
   Briefcase,
@@ -26,17 +28,22 @@ import {
   Wallet,
 } from "lucide-react";
 import type { CardIntent } from "@/lib/laya/types";
+import { parseFor } from "@/lib/parse";
 import { formatAmount } from "@/lib/parse/common";
+import { refOf, type SavedItem } from "@/lib/savedItems";
 import { UNIT_LABELS } from "@/lib/parse/convert";
 import { formatClock } from "@/lib/parse/timer";
 import { describeRandom } from "@/lib/parse/random";
 import { formatIn } from "@/lib/parse/timezone";
+import { languageName } from "@/lib/parse/translate";
 import type { GatedSignals } from "@/lib/signals";
 import { CalcCard } from "./CalcCard";
 import { CountdownCard } from "./CountdownCard";
 import { GoalCard } from "./GoalCard";
 import { RandomCard } from "./RandomCard";
 import { TimezoneCard } from "./TimezoneCard";
+import { TranslateCard } from "./TranslateCard";
+import { WeatherCard } from "./WeatherCard";
 import { ColorPicker } from "./ColorPicker";
 import { ContactCard } from "./ContactCard";
 import { ConvertCard } from "./ConvertCard";
@@ -229,6 +236,22 @@ export const registry: Registry = {
       d.to && d.instant ? `${formatIn(d.from.tz, d.instant)} ${d.from.label} → ${formatIn(d.to.tz, d.instant)} ${d.to.label}` : "Time zones",
     Component: TimezoneCard,
   },
+  weather: {
+    label: "Weather",
+    example: "weather in zurich rn",
+    icon: CloudSun,
+    signals: [],
+    summary: (d) => [d.place ? `Weather in ${d.place}` : "Weather", d.day !== "now" && d.day].filter(Boolean).join(" · "),
+    Component: WeatherCard,
+  },
+  translate: {
+    label: "Translation",
+    example: "translate good morning to french",
+    icon: Languages,
+    signals: [],
+    summary: (d) => [d.text ? `“${d.text}”` : "Translate", d.to && `in ${languageName(d.to)}`].filter(Boolean).join(" "),
+    Component: TranslateCard,
+  },
   random: {
     label: "Random",
     example: "roll 2d6",
@@ -259,3 +282,17 @@ export const registry: Registry = {
 };
 
 export const CARD_INTENTS = Object.keys(registry) as CardIntent[];
+
+/**
+ * A saved card's one-line summary as it reads today. Events and reminders name their day
+ * relative to now ("Tomorrow"), so the one stored at save time goes stale; the rest don't change.
+ */
+export function summaryOf(item: SavedItem): string {
+  if (item.tickTick) {
+    const { title, due, hasTime } = item.tickTick;
+    return registry.reminder.summary({ task: title, when: due === null ? null : new Date(due), hasTime });
+  }
+  if (item.intent === "event") return registry.event.summary(parseFor("event", item.text, { ref: refOf(item) }));
+  if (item.intent === "reminder") return registry.reminder.summary(parseFor("reminder", item.text, { ref: refOf(item) }));
+  return item.summary;
+}

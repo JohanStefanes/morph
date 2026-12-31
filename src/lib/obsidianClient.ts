@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { obsidianEntryFor } from "@/lib/obsidian";
 import { parseFor } from "@/lib/parse";
-import { type SavedItem, savedItems } from "@/lib/savedItems";
+import { refOf, type SavedItem, savedItems } from "@/lib/savedItems";
 
 export type ObsidianStatus = { enabled: boolean; autosave?: boolean; vault?: string; folder?: string };
 
@@ -39,7 +39,7 @@ export function useObsidian(): ObsidianStatus {
 /** Append a saved card to the vault and remember that it was sent. Returns the note's path. */
 export async function sendToObsidian(item: SavedItem, label: string): Promise<string> {
   const savedAt = new Date(item.createdAt);
-  const data = parseFor(item.intent, item.text, { ref: savedAt });
+  const data = parseFor(item.intent, item.text, { ref: refOf(item) });
   const entry = obsidianEntryFor(item.intent, data, { summary: item.summary, label, text: item.text, savedAt, category: item.category });
   const res = await fetch("/api/obsidian", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(entry) });
   const body = (await res.json().catch(() => ({}))) as { file?: string; error?: string };

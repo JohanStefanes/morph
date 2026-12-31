@@ -35,7 +35,17 @@ export async function GET() {
   return Response.json({ enabled: exists, autosave: c.autosave, vault: path.basename(c.vault), folder: c.folder });
 }
 
+/** A page of another site, open in a browser on this Mac, could otherwise write into the vault. */
+function fromThisPage(request: Request) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return false;
+  const origin = request.headers.get("origin");
+  if (origin && URL.parse(origin)?.host !== request.headers.get("host")) return false;
+  return (request.headers.get("content-type") ?? "").includes("application/json");
+}
+
 export async function POST(request: Request) {
+  if (!fromThisPage(request)) return Response.json({ error: "Not allowed from here" }, { status: 403 });
   const c = config();
   if (!c) return Response.json({ error: "Set OBSIDIAN_VAULT in .env.local" }, { status: 404 });
   const body = bodySchema.safeParse(await request.json().catch(() => null));

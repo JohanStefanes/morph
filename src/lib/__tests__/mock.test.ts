@@ -33,11 +33,17 @@ const EXAMPLES: [string, string][] = [
   ["how many days till my birthday on dec 12", "countdown"],
   ["3pm pst in ist", "timezone"],
   ["what time is it in tokyo", "timezone"],
+  ["weather in zurich rn", "weather"],
+  ["weather in zurich in the next 3 days", "weather"],
+  ["will it rain tomorrow in london?", "weather"],
   ["roll 2d6", "random"],
   ["flip a coin", "random"],
   ["random number 1-100", "random"],
   ["read 12 books this year, 4 done", "goal"],
   ["4 of 10 workouts", "goal"],
+  ["translate good morning to french", "translate"],
+  ["how do you say remind me tomorrow in spanish", "translate"],
+  ["merci beaucoup in english?", "translate"],
 ];
 
 describe("mock classifier", () => {

@@ -1,7 +1,8 @@
 import "server-only";
+import { ESCAPE } from "./ask";
 import { mockClassify } from "./mock";
-import { SIGNAL_QUESTION_COUNT, signalQuestions } from "./questions";
-import type { Answer, IntentResult, Signals } from "./types";
+import { signalQuestions } from "./questions";
+import { type Answer, type IntentResult, SIGNAL_KEYS, type SignalKey } from "./types";
 
 let warned = false;
 
@@ -38,31 +39,24 @@ export class LayaError extends Error {
 type ChoiceAnswer = { decision: string; p_top: number; probabilities: Record<string, number> };
 type ScoreAnswer = { decision: number; p_top: number; expected: number };
 type NoulAnswer = { noul: number };
-type LayaResponse = { answers: Record<string, ChoiceAnswer & ScoreAnswer & NoulAnswer>; checkpoint: string; truncated: boolean };
+type LayaResponse = {
+  answers: Partial<Record<SignalKey, ChoiceAnswer & ScoreAnswer & NoulAnswer>>;
+  checkpoint: string;
+  truncated: boolean;
+};
 
 function answer<T extends string>(r: ChoiceAnswer): Answer<T> {
   return { value: r.decision as T, confidence: r.p_top, probabilities: { ...r.probabilities } as Partial<Record<T, number>> };
 }
 
-/** The keyword classifier's "nothing matched" value per choice signal. */
-const ESCAPE = {
-  tone: "neutral",
-  eventMode: "unspecified",
-  transport: "unspecified",
-  tripType: "unspecified",
-  expenseCategory: "other",
-  colorMood: "neutral",
-  timerKind: "countdown",
-} as const satisfies Partial<Record<keyof Signals, string>>;
-
 const LAYA_URGENT = 1.5;
 
 /** A specific keyword hit ("zoom", "uber") beats the model; otherwise the model decides. */
-function merge<T extends string>(keyword: Answer<T>, laya: Answer<T>, escape: string): Answer<T> {
-  return keyword.value !== escape ? keyword : laya;
+function merge<T extends string>(keyword: Answer<T>, laya: ChoiceAnswer | undefined, escape: string): Answer<T> {
+  return keyword.value !== escape || !laya ? keyword : answer(laya);
 }
 
-async function askLaya(text: string, signal?: AbortSignal): Promise<LayaResponse> {
+async function askLaya(text: string, ask: readonly SignalKey[], signal?: AbortSignal): Promise<LayaResponse> {
   // One fast attempt: a stale answer is worse than falling back to the mock.
   const timeout = AbortSignal.timeout(2500);
   let res: Response;
@@ -70,7 +64,7 @@ async function askLaya(text: string, signal?: AbortSignal): Promise<LayaResponse
     res = await fetch(`${layaUrl()}/decide`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ state: text, questions: signalQuestions }),
+      body: JSON.stringify({ state: text, questions: Object.fromEntries(ask.map((k) => [k, signalQuestions[k]])) }),
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch (err) {
@@ -82,14 +76,17 @@ async function askLaya(text: string, signal?: AbortSignal): Promise<LayaResponse
 }
 
 /**
- * Keywords pick the card, Laya reads the signals. One Laya call answers every signal question;
- * a specific keyword hit still wins, and yes/no signals take the stronger of the two.
- * Throws on network / API errors.
+ * Keywords pick the card, Laya reads the signals. One Laya call answers every question in `ask`;
+ * a specific keyword hit still wins, and yes/no signals take the stronger of the two. Signals that
+ * weren't asked keep the keyword answer. Throws on network / API errors.
  */
-export async function classifyWithLaya(text: string, signal?: AbortSignal): Promise<IntentResult> {
+export async function classifyWithLaya(
+  text: string,
+  { ask = SIGNAL_KEYS, signal }: { ask?: readonly SignalKey[]; signal?: AbortSignal } = {},
+): Promise<IntentResult> {
   const started = performance.now();
   const kw = mockClassify(text);
-  const body = await askLaya(text, signal);
+  const body = await askLaya(text, ask, signal);
   const latencyMs = Math.round(performance.now() - started);
   const a = body.answers;
   const k = kw.signals;
@@ -98,26 +95,26 @@ export async function classifyWithLaya(text: string, signal?: AbortSignal): Prom
     intent: kw.intent,
     readiness: kw.readiness,
     signals: {
-      isQuestion: Math.max(k.isQuestion, a.isQuestion.noul),
-      recurring: Math.max(k.recurring, a.recurring.noul),
+      isQuestion: Math.max(k.isQuestion, a.isQuestion?.noul ?? 0),
+      recurring: Math.max(k.recurring, a.recurring?.noul ?? 0),
       // Laya's expected level (0 … 2) ranks urgency well but sits ~1.0 for plain text,
       // so it only overrides the keywords when clearly urgent.
       urgency:
-        a.urgency.expected >= LAYA_URGENT && a.urgency.expected > k.urgency.score
+        a.urgency && a.urgency.expected >= LAYA_URGENT && a.urgency.expected > k.urgency.score
           ? { score: a.urgency.expected, confidence: a.urgency.p_top }
           : k.urgency,
-      tone: merge(k.tone, answer(a.tone), ESCAPE.tone),
-      eventMode: merge(k.eventMode, answer(a.eventMode), ESCAPE.eventMode),
-      transport: merge(k.transport, answer(a.transport), ESCAPE.transport),
-      tripType: merge(k.tripType, answer(a.tripType), ESCAPE.tripType),
-      expenseCategory: merge(k.expenseCategory, answer(a.expenseCategory), ESCAPE.expenseCategory),
-      colorMood: merge(k.colorMood, answer(a.colorMood), ESCAPE.colorMood),
-      timerKind: merge(k.timerKind, answer(a.timerKind), ESCAPE.timerKind),
-      hasExplicitOptions: Math.max(k.hasExplicitOptions, a.hasExplicitOptions.noul),
-      isShoppingList: Math.max(k.isShoppingList, a.isShoppingList.noul),
+      tone: merge(k.tone, a.tone, ESCAPE.tone),
+      eventMode: merge(k.eventMode, a.eventMode, ESCAPE.eventMode),
+      transport: merge(k.transport, a.transport, ESCAPE.transport),
+      tripType: merge(k.tripType, a.tripType, ESCAPE.tripType),
+      expenseCategory: merge(k.expenseCategory, a.expenseCategory, ESCAPE.expenseCategory),
+      colorMood: merge(k.colorMood, a.colorMood, ESCAPE.colorMood),
+      timerKind: merge(k.timerKind, a.timerKind, ESCAPE.timerKind),
+      hasExplicitOptions: Math.max(k.hasExplicitOptions, a.hasExplicitOptions?.noul ?? 0),
+      isShoppingList: Math.max(k.isShoppingList, a.isShoppingList?.noul ?? 0),
     },
     latencyMs,
-    questionCount: SIGNAL_QUESTION_COUNT,
+    questionCount: ask.length,
     model: `keywords+laya-${body.checkpoint}`,
     source: "laya",
   };

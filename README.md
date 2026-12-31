@@ -10,7 +10,7 @@ Milch, Eier, Brot und Kaffee kaufen    →  Shopping checklist
 remind me at 5pm to call the bank      →  Reminder that alerts at 17:00
 ```
 
-Cards do something once saved: events, reminders and trips go to **Apple Calendar** (.ics), contacts to **Contacts** (.vcf), reminders and timers **alert** when due, every card has **Copy**, and saved cards can land in your **Obsidian** vault.
+Cards do something once saved: events, reminders and trips go to **Apple Calendar** (.ics), reminders and checklists go to **Apple Reminders** or **TickTick** and your iPhone (in the Mac app), contacts to **Contacts** (.vcf), reminders and timers **alert** when due, every card has **Copy**, and saved cards can land in your **Obsidian** vault.
 
 Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) that swaps TypeSafe AI's hosted Jev model for **[Laya](https://huggingface.co/convaiinnovations/laya)** running locally through [`laya-mcp`](https://github.com/JohanStefanes/laya-mcp).
 
@@ -22,7 +22,7 @@ Morph is a fork of [Shapeshift](https://github.com/anishfn/shapeshift) (MIT) tha
 | Signals: call type, transport, trip type, expense category, tone, color mood, timer kind, is-question, recurring, options, shopping list, urgency | Laya, unless a keyword matched something specific | Laya got 20 of 26 signal checks right, and fills in where no keyword fires (e.g. `paid netflix 15` → bills) |
 | Dates, amounts, units, math | Deterministic parsers (`src/lib/parse/`) | Models never extract values |
 
-One Laya call answers all 12 signal questions (~130 ms warm on Apple Silicon). If Laya isn't running, Morph falls back to the keyword rules alone.
+The card shows as you type, straight from the keyword rules in the browser. Laya is then asked only about signals that card shows and no keyword settled (at most 2 of the 12), and its answers fill in when they arrive. 10 of the 19 card types never need it (the readout then says just `keywords`). If Laya isn't running, Morph falls back to the keyword rules alone.
 
 ## Quick start
 
@@ -33,9 +33,9 @@ bun install
 bun run start:all      # Laya + Morph together; Ctrl-C stops both
 ```
 
-Or run them separately: `uv run laya-run serve` in `../laya-mcp`, then `bun dev` here. For a Spotlight-style window on <kbd>⌥ Space</kbd> that starts both for you, build the menu bar app in [`macos/`](macos/README.md).
+Or run them separately: `uv run laya-run serve` in `../laya-mcp`, then `bun dev` here. For a Spotlight-style window on <kbd>⌥ Space</kbd> that starts both for you, build the menu bar app in [`macos/`](macos/README.md). It also takes text from your iPhone through a Shortcut ([setup](macos/README.md#iphone-shortcut)).
 
-Open http://localhost:3000 and start typing. Press <kbd>/</kbd> to see every card type. The readout in the bottom-right shows `keywords+laya-multilingual` when Laya is answering and `laya-offline` when it isn't.
+Open http://localhost:3000 and start typing. Press <kbd>/</kbd> to see every card type. The readout in the bottom-right (in windows at least 960px wide) shows `keywords+laya-multilingual` when Laya is answering and `laya-offline` when it isn't.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -76,7 +76,9 @@ Put these in `.env.local` (git-ignored).
 
 | Action | Cards | How |
 | --- | --- | --- |
-| Add to Calendar | Event, Reminder (with an alert), Trip, Countdown, Habit (repeats weekly) | Downloads an `.ics` file that Apple Calendar opens |
+| Add to Calendar | Event, Reminder (with an alert), Trip, Countdown, Habit (repeats weekly) | Downloads an `.ics` file that Apple Calendar opens. In the Mac app it's **Add to Outlook**: straight into the Outlook calendar, and kept up to date when you edit the card. |
+| Reminders (Mac app) | Reminder, Checklist (one reminder per item) | Saved straight into Apple Reminders, which syncs to your iPhone through iCloud. See [macos/](macos/README.md#settings) for which lists. |
+| TickTick (Mac app) | Reminder, Checklist (one task per item) | Once connected, saved into TickTick instead of Reminders, through TickTick's API. Your open TickTick tasks also show up in Morph and stay in step both ways. See [macos/](macos/README.md#ticktick). |
 | Add to Contacts | Contact | Downloads a `.vcf` file that Contacts opens |
 | Alert when due | Reminder (at its time, 09:00 if only a date), Timer (when it runs out) | Toast in the page, plus a system notification when the tab is in the background. In the menu bar app, a native macOS notification, even with the panel hidden. Only while Morph runs; alerts that came due while it was closed show when you reopen it. |
 | Copy | Every card | Checklist as Markdown, colour as hex, the result, the link … |
@@ -94,13 +96,35 @@ The actions sit in the card's footer and appear on a saved row when you hover it
 | <kbd>←</kbd> <kbd>→</kbd> | Choose between "Did you mean" chips |
 | <kbd>/</kbd> | Open every card type |
 
-URL flags: `?debug=1` shows every probability; `?demo=1&loop=1` plays a scripted demo.
+URL flags: `?debug=1` shows every probability (and asks Laya all 12 questions); `?demo=1&loop=1` plays a scripted demo.
+
+## Claude (MCP)
+
+Claude can use Morph too: add cards, find them, change them, check them off and delete them. The MCP server in [`mcp/`](mcp/server.ts) talks to the menu bar app (through the same local server as the iPhone Shortcut, with its key), so the Mac app has to be running.
+
+```bash
+claude mcp add --scope user morph -- bun run /path/to/morph/mcp/server.ts
+```
+
+For Claude Desktop, add the same command to `claude_desktop_config.json` (`"command": "bun", "args": ["run", "/path/to/morph/mcp/server.ts"]`).
+
+| Tool | Does |
+| --- | --- |
+| `morph_add` | Saves a line of text as the card Morph picks, as if you typed it (on to TickTick or Reminders) |
+| `morph_preview` | Shows which card some text would become, without saving |
+| `morph_list` | Saved cards with their ids; filter by type, text, or a date range |
+| `morph_update` | Replaces a card's text; its tasks and Outlook event follow |
+| `morph_done` | Checks cards off here and in TickTick or Reminders |
+| `morph_delete` | Deletes cards and their tasks and Outlook event (Morph shows Undo for a few seconds) |
+| `morph_expenses` | Expenses per month and category |
+
+`MORPH_KEY` and `MORPH_URL` (default `http://127.0.0.1:3939`) override the key and address, e.g. to reach the Mac over Tailscale.
 
 ## How it works
 
 <p align="center"><img src="docs/diagrams/architecture.svg" alt="Keystroke, debounced hook, server route, classifier, decide, gate signals, parse, card" width="820"></p>
 
-Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. A card only changes when a challenger wins twice in a row (or is very sure), and signal badges use an on/off hysteresis band.
+Raw model output flickers as you type, so a small state machine turns confidence into calm UI states. While you type, the card turns into another type on the keystroke that changes the meaning, but it only disappears, or falls back to a note, after a pause of 200 ms, and signal badges use an on/off hysteresis band.
 
 <p align="center"><img src="docs/diagrams/states.svg" alt="States: input, ghost preview, choose between two chips, committed card, with the thresholds between them" width="820"></p>
 

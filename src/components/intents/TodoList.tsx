@@ -6,15 +6,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { TodoData } from "@/lib/parse/todo";
 import { easeOut, spring, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { Placeholder } from "./shared";
+import { Placeholder, useHero } from "./shared";
 import type { CardProps } from "./types";
 
 export function TodoList({ data, interactive }: CardProps<TodoData>) {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const reduce = useReducedMotion();
+  useHero(null); // the items are the card
 
   return (
-    <ul className="flex flex-col">
+    <ul className="flex flex-col in-[[data-shell=panel]]:max-h-[240px] in-[[data-shell=panel]]:overflow-y-auto">
       {data.items.map((item, i) => {
         const checked = Boolean(done[item]);
         const id = `todo-${i}-${item}`;
@@ -23,7 +24,7 @@ export function TodoList({ data, interactive }: CardProps<TodoData>) {
             key={item + i}
             layout="position"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
             transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 + i * 0.04 }}
             className="flex min-h-10 items-center gap-3 border-b border-border/70 py-2 last:border-b-0"
           >

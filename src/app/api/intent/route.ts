@@ -1,6 +1,6 @@
 import { classifierMode, classifyWithLaya, LayaError, warnMockOnce } from "@/lib/laya/client";
 import { mockClassify } from "@/lib/laya/mock";
-import { type IntentResult, intentRequestSchema, noneResult } from "@/lib/laya/types";
+import { type IntentResult, intentRequestSchema, noneResult, SIGNAL_KEYS } from "@/lib/laya/types";
 import { LRU, normalizeKey } from "@/lib/lru";
 
 export const runtime = "nodejs";
@@ -9,13 +9,17 @@ const cache = new LRU<string, IntentResult>(500);
 
 export async function POST(request: Request) {
   const body = intentRequestSchema.safeParse(await request.json().catch(() => null));
-  if (!body.success) return Response.json({ error: "Expected { text: string }" }, { status: 400 });
+  if (!body.success) return Response.json({ error: "Expected { text: string, signals?: string[] }" }, { status: 400 });
 
   const text = body.data.text;
   const key = normalizeKey(text);
   if (key.length < 2) return Response.json(noneResult({ model: "none" }));
 
-  const hit = cache.get(key);
+  const ask = body.data.signals ?? SIGNAL_KEYS;
+  if (!ask.length) return Response.json(mockClassify(text));
+
+  const cacheKey = `${key}|${ask.join()}`;
+  const hit = cache.get(cacheKey);
   if (hit) return Response.json({ ...hit, latencyMs: 0, cached: true } satisfies IntentResult);
 
   const { mode, reason } = classifierMode();
@@ -25,9 +29,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await classifyWithLaya(text, request.signal);
+    const result = await classifyWithLaya(text, { ask, signal: request.signal });
     console.info(`[laya] ${result.model} ${result.latencyMs}ms ${result.questionCount}q "${key.slice(0, 40)}" → ${result.intent.value}`);
-    cache.set(key, result);
+    cache.set(cacheKey, result);
     return Response.json(result);
   } catch (err) {
     if (request.signal.aborted) {

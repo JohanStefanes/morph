@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAmount } from "@/lib/parse/common";
 import type { SplitData } from "@/lib/parse/split";
-import { AnimatedNumber, Field, HeroNumber, Meta } from "./shared";
+import { Field, Meta, useHero, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function SplitCard({ data, interactive }: CardProps<SplitData>) {
@@ -24,43 +24,53 @@ export function SplitCard({ data, interactive }: CardProps<SplitData>) {
   const amount = total !== null ? Number(total.replace(/,/g, "")) || 0 : (data.total ?? 0);
   const each = n > 0 ? amount / n : 0;
 
+  useStage({ people: n });
+  useHero({ value: each, format: (v) => formatAmount(v, data.currency) });
+
   return (
-    <div className="flex flex-wrap items-end justify-between gap-6">
-      <div className="flex flex-col gap-3">
-        <Field index={0} className="flex flex-col gap-1">
-          <Meta>Total</Meta>
-          <div className="relative w-36">
-            <span aria-hidden className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[15px] text-muted-foreground">{data.currency}</span>
-            <Input
-              inputMode="decimal"
-              disabled={!interactive}
-              aria-label="Total"
-              placeholder="0"
-              className={`h-9 ${data.currency.length > 1 ? "ps-12" : "ps-7"} text-base tabular-nums sm:text-[15px]`}
-              value={total ?? (data.total !== null ? String(data.total) : "")}
-              onChange={(e) => setTotal(e.target.value)}
-            />
-          </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <Field index={0}>
+        <Meta>each</Meta>
+      </Field>
+      <div className="flex items-center gap-3">
+        <Field index={1} className="relative w-32">
+          <span aria-hidden className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-[15px]">
+            {data.currency}
+          </span>
+          <Input
+            inputMode="decimal"
+            disabled={!interactive}
+            aria-label="Total"
+            placeholder="0"
+            className={`h-9 rounded-full ${data.currency.length > 1 ? "ps-13" : "ps-7"} text-base tabular-nums sm:text-[15px]`}
+            value={total ?? (data.total !== null ? String(data.total) : "")}
+            onChange={(e) => setTotal(e.target.value)}
+          />
         </Field>
-        <Field index={1} className="flex flex-col gap-1">
-          <Meta>People</Meta>
-          <div className="flex items-center gap-1">
-            <Button size="icon-sm" variant="ghost" aria-label="Fewer people" disabled={!interactive || n <= 1} onClick={() => setPeople(Math.max(1, n - 1))}>
-              <Minus />
-            </Button>
-            <span className="w-8 text-center text-[17px] font-[550] tabular-nums">{n}</span>
-            <Button size="icon-sm" variant="ghost" aria-label="More people" disabled={!interactive || n >= 99} onClick={() => setPeople(n + 1)}>
-              <Plus />
-            </Button>
-          </div>
+        <Field index={2} className="bg-secondary flex items-center rounded-full p-0.5">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Fewer people"
+            disabled={!interactive || n <= 1}
+            onClick={() => setPeople(Math.max(1, n - 1))}
+          >
+            <Minus />
+          </Button>
+          <span className="min-w-8 text-center text-[15px] font-semibold tabular-nums" aria-label={`${n} people`} role="img">
+            {n}
+          </span>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="More people"
+            disabled={!interactive || n >= 99}
+            onClick={() => setPeople(n + 1)}
+          >
+            <Plus />
+          </Button>
         </Field>
       </div>
-      <Field index={2} className="flex min-w-0 flex-col items-end gap-1 text-end">
-        <Meta>Each person pays</Meta>
-        <HeroNumber>
-          <AnimatedNumber value={each} format={(v) => formatAmount(v, data.currency)} />
-        </HeroNumber>
-      </Field>
     </div>
   );
 }

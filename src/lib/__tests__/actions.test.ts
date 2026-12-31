@@ -5,6 +5,8 @@ import path from "node:path";
 import { calendarEventFor, contactFor, copyTextFor } from "@/lib/actions";
 import { buildIcs, fold } from "@/lib/actions/ics";
 import { buildVcf } from "@/lib/actions/vcf";
+import { remindersFor } from "@/lib/actions/nativeCalendar";
+import { applyTasksDone, applyTickTickMirror, textForTask } from "@/lib/actions/tickTickMirror";
 import { dueAtFor } from "@/lib/alerts";
 import { obsidianEntryFor } from "@/lib/obsidian";
 import { parseFor } from "@/lib/parse";
@@ -128,10 +130,16 @@ describe("obsidian route", () => {
     delete process.env.OBSIDIAN_VAULT;
     await rm(vault, { recursive: true, force: true });
   });
-  const post = async (body: object) => {
+  const post = async (body: object, headers: Record<string, string> = { "content-type": "application/json" }) => {
     const { POST } = await import("@/app/api/obsidian/route");
-    return POST(new Request("http://x/api/obsidian", { method: "POST", body: JSON.stringify(body) }));
+    return POST(new Request("http://x/api/obsidian", { method: "POST", headers, body: JSON.stringify(body) }));
   };
+  test("refuses a write that another site's page could send", async () => {
+    const entry = { file: "Daily/x.md", header: "", content: "x" };
+    expect((await post(entry, { "content-type": "text/plain" })).status).toBe(403);
+    expect((await post(entry, { "content-type": "application/json", origin: "https://evil.example", host: "x" })).status).toBe(403);
+    expect((await post(entry, { "content-type": "application/json", "sec-fetch-site": "cross-site" })).status).toBe(403);
+  });
   test("writes header once, then appends", async () => {
     expect((await post({ file: "Daily/2026-09-23.md", header: "# Day\n\n", content: "- one\n" })).status).toBe(200);
     await post({ file: "Daily/2026-09-23.md", header: "# Day\n\n", content: "- two\n" });
@@ -141,5 +149,134 @@ describe("obsidian route", () => {
     expect((await post({ file: "../escape.md", header: "", content: "x" })).status).toBe(400);
     expect((await post({ file: "/etc/passwd.md", header: "", content: "x" })).status).toBe(400);
     expect((await post({ file: "Daily/x.sh", header: "", content: "x" })).status).toBe(400);
+  });
+});
+
+describe("remindersFor", () => {
+  const item = (intent: SavedItem["intent"], text: string): SavedItem => ({
+    id: 1,
+    intent,
+    text,
+    summary: text,
+    createdAt: new Date(2026, 8, 24, 12).getTime(),
+  });
+
+  test("a reminder with a time is one timed reminder", () => {
+    const r = remindersFor(item("reminder", "remind me tomorrow at 5pm to call the bank"));
+    expect(r?.kind).toBe("reminder");
+    expect(r?.items).toHaveLength(1);
+    expect(r?.items[0].hasTime).toBe(true);
+    expect(new Date(r!.items[0].due!).getHours()).toBe(17);
+  });
+
+  test("a reminder without a date is still added, undated", () => {
+    const r = remindersFor(item("reminder", "remind me to water the plants"));
+    expect(r?.items[0].due).toBeNull();
+  });
+
+  test("a checklist is one reminder per item", () => {
+    const r = remindersFor(item("todo", "Milch, Eier, Brot und Kaffee kaufen"));
+    expect(r?.kind).toBe("checklist");
+    expect(r?.items.map((x) => x.title)).toHaveLength(4);
+  });
+
+  test("an event is one task at its time that alerts 15 minutes before", () => {
+    const r = remindersFor(item("event", "Dani Garten Party today at 2pm"));
+    expect(r?.kind).toBe("event");
+    expect(r?.items).toHaveLength(1);
+    expect(r?.items[0]).toMatchObject({ hasTime: true, alertMinutes: 15 });
+    expect(new Date(r!.items[0].due!).getHours()).toBe(14);
+  });
+
+  test("other cards don't go there", () => {
+    expect(remindersFor(item("note", "an idea for later"))).toBeNull();
+  });
+});
+
+describe("applyTasksDone", () => {
+  const item = (id: number, intent: SavedItem["intent"], text: string): SavedItem => ({
+    id,
+    intent,
+    text,
+    summary: text,
+    createdAt: new Date(2026, 8, 24, 12).getTime(),
+  });
+  const list = [item(1, "reminder", "remind me to call the bank"), item(2, "todo", "milk, eggs, bread")];
+  const titles = remindersFor(list[1])!.items.map((x) => x.title);
+  const task = remindersFor(list[0])!.items[0].title;
+
+  test("a reminder checked off in TickTick is done", () => {
+    const next = applyTasksDone(list, { "1@morph": [task] }, 5);
+    expect(next[0].doneAt).toBe(5);
+    expect(next[1]).toBe(list[1]);
+  });
+
+  test("a checklist is done only once every item is", () => {
+    const partly = applyTasksDone(list, { "2@morph": [titles[0]] }, 5)[1];
+    expect(partly.doneAt).toBeNull();
+    expect(partly.doneItems).toEqual([titles[0]]);
+    const all = applyTasksDone(list, { "2@morph": titles }, 5)[1];
+    expect(all.doneAt).toBe(5);
+  });
+
+  test("reopening in TickTick undoes it, and nothing new keeps the same list", () => {
+    const done = applyTasksDone(list, { "1@morph": [task] }, 5);
+    expect(applyTasksDone(done, { "1@morph": [task] }, 9)).toBe(done);
+    expect(applyTasksDone(done, { "1@morph": [] }, 9)[0].doneAt).toBeNull();
+  });
+});
+
+describe("TickTick mirror", () => {
+  const ref = new Date(2026, 8, 24, 12).getTime();
+  const task = (n: number, title: string, due: Date | null, hasTime = true) => ({
+    uid: `-${n}@morph`,
+    title,
+    due: due?.toISOString() ?? null,
+    hasTime,
+    list: "Work",
+    projectId: "p1",
+  });
+  const own: SavedItem = { id: 7, intent: "note", text: "idea", summary: "idea", createdAt: ref };
+
+  test("card text reads back as the same title and date, even when the title names a day", () => {
+    for (const [title, due, hasTime] of [
+      ["Call mom tomorrow", new Date(2026, 8, 27, 17), true],
+      ["Meeting am Montag vorbereiten", new Date(2026, 8, 27), false],
+      ["Rechnung 1200 CHF zahlen", new Date(2026, 9, 3, 9, 30), true],
+    ] as const) {
+      const d = parseFor("reminder", textForTask(title, due, hasTime), { ref: new Date(ref) });
+      expect(d.task).toBe(title);
+      expect(d.when?.toDateString()).toBe(due.toDateString());
+      expect(d.hasTime).toBe(hasTime);
+      if (hasTime) expect(d.when?.getTime()).toBe(due.getTime());
+    }
+  });
+
+  test("new tasks become reminder cards on top, soonest first, and keep TickTick's title", () => {
+    const next = applyTickTickMirror([own], { tasks: [task(2, "Later", new Date(2026, 9, 9, 9)), task(1, "Soon", new Date(2026, 8, 25, 9))], gone: [] }, ref);
+    expect(next.map((x) => x.id)).toEqual([-1, -2, 7]);
+    expect(next[0]).toMatchObject({ intent: "reminder", tickTick: { title: "Soon", list: "Work", projectId: "p1" } });
+    expect(next[0].dueAt).toBe(new Date(2026, 8, 25, 9).getTime());
+    expect(remindersFor(next[0])?.items[0].title).toBe("Soon");
+  });
+
+  test("a task that changed in TickTick updates its card; one that left removes it", () => {
+    const once = applyTickTickMirror([own], { tasks: [task(1, "Soon", null), task(2, "Other", null)], gone: [] }, ref);
+    const renamed = applyTickTickMirror(once, { tasks: [task(1, "Sooner", null), task(2, "Other", null)], gone: [] }, ref);
+    expect(renamed.find((x) => x.id === -1)?.tickTick?.title).toBe("Sooner");
+    const left = applyTickTickMirror(renamed, { tasks: [task(2, "Other", null)], gone: ["-1@morph"] }, ref);
+    expect(left.map((x) => x.id)).toEqual([-2, 7]);
+  });
+
+  test("nothing new keeps the same list, and the card being edited is left alone", () => {
+    const once = applyTickTickMirror([own], { tasks: [task(1, "Soon", null)], gone: [] }, ref);
+    expect(applyTickTickMirror(once, { tasks: [task(1, "Soon", null)], gone: [] }, ref + 5)).toBe(once);
+    const editing = applyTickTickMirror(once, { tasks: [task(1, "Renamed", null)], gone: ["-1@morph"] }, ref, -1);
+    expect(editing.find((x) => x.id === -1)?.tickTick?.title).toBe("Soon");
+  });
+
+  test("a task missing from a list that couldn't be read stays", () => {
+    const once = applyTickTickMirror([own], { tasks: [task(1, "Soon", null)], gone: [] }, ref);
+    expect(applyTickTickMirror(once, { tasks: [], gone: [] }, ref)).toBe(once);
   });
 });

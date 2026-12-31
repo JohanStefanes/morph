@@ -19,6 +19,8 @@ export const tween = {
   fade: { duration: 0.15, ease: easeOut },
   /** Content leaving (cards, chips, rows). */
   exit: { duration: 0.12, ease: easeOut },
+  /** A card's value and details turning into the next card's; short enough to keep up with typing. */
+  swap: { duration: 0.16, ease: "linear" },
   /** Swatch / placeholder crossfades. */
   crossfade: { duration: 0.24, ease: easeOut },
   /** Contextual icon swaps (better-ui): spring, no bounce. */
