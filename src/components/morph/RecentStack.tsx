@@ -13,6 +13,7 @@ import { spring, tween } from "@/lib/motion";
 import { notify } from "@/lib/notify";
 import { parseFor } from "@/lib/parse";
 import { exportItems, mergeImported, parseImport, type SavedItem, savedItems } from "@/lib/savedItems";
+import { toneFor } from "@/lib/stage/tones";
 import { type TimelineEntry, type TimelineGroup, timeline } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 import { CardActions } from "./CardActions";
@@ -40,11 +41,14 @@ const fold = (s: string) =>
 /** Saved cards. They stay until deleted; each row reopens its card for editing. */
 export const RecentStack = memo(function RecentStack({
   items,
+  idle,
   flyingId,
   onOpen,
   onDelete,
 }: {
   items: SavedItem[];
+  /** Nothing is being typed: the empty list may offer Import. */
+  idle: boolean;
   /** The row arriving from the shell via the shared layoutId; it flies instead of fading. */
   flyingId: number | null;
   onOpen: (item: SavedItem) => void;
@@ -148,9 +152,10 @@ export const RecentStack = memo(function RecentStack({
             exit={{ opacity: 0, transition: tween.exit }}
             transition={reduce ? tween.fade : spring.settle}
             // Same surface as the input shell; rows inside sit 8px in, so their radius is 28 − 8 = 20.
-            className="mt-4 flex flex-col gap-0.5 rounded-shell border border-border bg-card p-2 shadow-[var(--shadow-rest)]"
+            layoutScroll
+            className="order-2 flex max-h-[min(46dvh,420px)] in-[[data-shell=panel]]:max-h-[300px] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-shell bg-card px-2 shadow-[var(--shadow-rest)]"
           >
-            <div className="flex items-center gap-1 px-1 pb-1">
+            <div className="sticky top-0 z-10 -mx-2 flex items-center gap-1 bg-card px-3 pt-2 pb-1">
               <div role="tablist" aria-label="Saved cards" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-secondary p-0.5">
                 {(["tasks", "goals"] as const).map((t) => (
                   <button
@@ -257,8 +262,8 @@ export const RecentStack = memo(function RecentStack({
       </AnimatePresence>
 
       {/* Import stays available even with an empty list (e.g. on a new machine). */}
-      {items.length === 0 && (
-        <div className="mt-3 flex justify-center">
+      {items.length === 0 && idle && (
+        <div className="order-6 flex justify-center">
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => fileRef.current?.click()}>
             <Upload /> Import cards
           </Button>
@@ -298,6 +303,7 @@ const Row = memo(function Row({
   const [active, setActive] = useState(false);
   const def = registry[item.intent];
   const Icon = def.icon;
+  const tone = useMemo(() => toneFor(item.intent, parseFor(item.intent, item.text, { ref: new Date(item.createdAt) })), [item]);
   const pending = item.dueAt && !item.firedAt && !item.doneAt ? new Date(item.dueAt) : null;
   // Checked off in TickTick: the whole card, or some of a checklist's items.
   const done = Boolean(item.doneAt);
@@ -328,10 +334,10 @@ const Row = memo(function Row({
         aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}${done ? " (done)" : ""}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-11 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        {/* What's over reads through the tile fading, never through the text. */}
+        {/* The tile wears the card's colours. What's over reads through the tile fading, never through the text. */}
         <span
-          className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-foreground transition-[opacity,background-color] duration-150 group-hover:bg-card group-hover:opacity-100"
-          style={{ opacity: past ? 0.45 : 1 }}
+          className="grid size-10 shrink-0 place-items-center rounded-md shadow-[inset_0_0_0_1px_var(--swatch-outline)] transition-opacity duration-150 group-hover:opacity-100"
+          style={{ backgroundColor: tone.bg, color: tone.dot, opacity: past ? 0.45 : undefined }}
         >
           <Icon className="size-5" aria-hidden />
         </span>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { HabitData } from "@/lib/parse/habit";
-import { Chip, Field, Missing, Placeholder } from "./shared";
+import { Chip, Field, Missing, Placeholder, useStage } from "./shared";
 import { Repeat } from "lucide-react";
 import type { CardProps } from "./types";
 
@@ -26,11 +26,12 @@ export function HabitCard({ data, interactive }: CardProps<HabitData>) {
     setDays(null);
   }
   const value = days ?? data.days.map(String);
+  useStage({ days: value.map(Number) });
 
   return (
     <div className="flex flex-col gap-3">
       <Field index={0} className="flex flex-wrap items-center justify-between gap-3">
-        {data.title ? <h2 className="text-[17px] leading-6 font-[550] text-balance">{data.title}</h2> : <Missing>Untitled habit</Missing>}
+        {data.title ? <h2 className="text-[28px] leading-8 font-semibold tracking-[-0.03em] text-balance">{data.title}</h2> : <Missing>Untitled habit</Missing>}
         {data.label ? <Chip icon={Repeat}>{data.label}</Chip> : <Placeholder insert=" every day">Add how often</Placeholder>}
       </Field>
       <Field index={1}>

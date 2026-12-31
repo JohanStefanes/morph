@@ -29,11 +29,11 @@ export function CyclingPlaceholder() {
     return () => clearInterval(id);
   }, [reduce]);
   return (
-    <span aria-hidden className="pointer-events-none absolute inset-y-0 start-5 end-5 flex items-center overflow-hidden">
+    <span aria-hidden className="pointer-events-none absolute inset-y-0 start-0 end-3 flex items-center overflow-hidden">
       <AnimatePresence initial={false}>
         <motion.span
           key={i}
-          className="absolute truncate text-[22px] leading-8 font-[450] tracking-[-0.01em] text-muted-foreground"
+          className="absolute truncate text-[18px] leading-6 tracking-[-0.015em] text-muted-foreground"
           initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8, filter: "blur(4px)" }}
           animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
           exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8, filter: "blur(4px)" }}

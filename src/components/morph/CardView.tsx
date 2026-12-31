@@ -1,19 +1,24 @@
 "use client";
 
-import { CornerDownLeft } from "lucide-react";
 import { AnimatePresence, motion, type MotionValue, useReducedMotion, useTransform } from "motion/react";
 import { registry } from "@/components/intents/registry";
-import { IconSwap } from "@/components/intents/shared";
+import { IconSwap, StageContext } from "@/components/intents/shared";
+import { useCallback, useState } from "react";
 import type { BadgeSpec } from "@/components/intents/types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { CardIntent } from "@/lib/laya/types";
 import { spring, tween } from "@/lib/motion";
 import type { ParsedMap } from "@/lib/parse";
 import type { GatedSignals } from "@/lib/signals";
+import { shapeFor, type StageExtra } from "@/lib/stage/shapes";
+import { toneFor, toneVars } from "@/lib/stage/tones";
 import { cn } from "@/lib/utils";
 import { CardActions } from "./CardActions";
+import { ParticleStage } from "./ParticleStage";
+
+/** Cards with a lot underneath get a shorter drawing, so the whole card fits the menu bar panel. */
+const STAGE_HEIGHT: Partial<Record<CardIntent, string>> = { todo: "h-[132px]", event: "h-[168px]", color: "h-[168px]", poll: "h-[168px]" };
 
 type Props<K extends CardIntent> = {
   intent: K;
@@ -25,10 +30,11 @@ type Props<K extends CardIntent> = {
   editing?: boolean;
   /** The card's id, shared with its saved row (calendar UID). */
   uid: string;
-  onConfirm: () => void;
+  /** A signal colour down the left side, e.g. for an urgent reminder. */
+  edge: string | null;
 };
 
-export function CardView<K extends CardIntent>({ intent, data, signals, readiness, ghost, editing, uid, onConfirm }: Props<K>) {
+export function CardView<K extends CardIntent>({ intent, data, signals, readiness, ghost, editing, uid, edge }: Props<K>) {
   const def = registry[intent];
   const reduce = useReducedMotion();
   const Icon = def.headerIcon?.(signals, data) ?? def.icon;
@@ -36,72 +42,98 @@ export function CardView<K extends CardIntent>({ intent, data, signals, readines
   const badges = def.badges?.(signals, data) ?? [];
   const Body = def.Component;
 
-  // Never fully invisible: it stays a visible, focusable control while it "fills in".
-  const btnOpacity = useTransform(readiness, [0.3, 0.9], [0.4, 1]);
-  const btnY = useTransform(readiness, [0.3, 0.9], [reduce ? 0 : 4, 0]);
+  // What the card's own controls hold, for the drawing. Tagged so a new card never starts from the old one's values.
+  const [stage, setStage] = useState<{ intent: CardIntent; extra: StageExtra }>({ intent, extra: {} });
+  const report = useCallback((extra: StageExtra) => setStage({ intent, extra }), [intent]);
+  const extra = stage.intent === intent ? stage.extra : undefined;
+  const tone = toneFor(intent, data, extra);
+  const shape = shapeFor(intent, data, extra);
+  const floatOpacity = useTransform(readiness, [0, 1], [0, 1]);
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1 pb-5">
-      {/* Shared header: the same row relabels itself between intents. */}
-      <motion.div layout="position" className="flex min-h-11 items-center gap-3 text-ink-2">
-        <IconSwap icon={Icon} className="size-11 shrink-0 rounded-md bg-secondary text-foreground" iconClassName="size-6" />
-        <span className="relative h-[22px] overflow-hidden text-[15px] leading-[22px] font-medium whitespace-nowrap">
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={label}
-              className="block"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(2px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, filter: "blur(2px)" }}
-              transition={reduce ? tween.fade : spring.snappy}
-            >
-              {label}
-            </motion.span>
-          </AnimatePresence>
-        </span>
-        <div className="ms-auto flex items-center gap-1.5">
-          <AnimatePresence initial={false} mode="popLayout">
-            {badges.map((b) => (
-              <SignalBadge key={b.id} badge={b} />
-            ))}
-          </AnimatePresence>
-        </div>
-      </motion.div>
-
-      <AnimatePresence mode="popLayout" initial={false}>
+    <StageContext value={report}>
+      <motion.div
+        layout
+        transition={reduce ? tween.fade : spring.morph}
+        style={{ ...toneVars(intent, tone), borderRadius: 32 }}
+        data-card={intent}
+        className="relative flex flex-col gap-4 overflow-hidden px-6 pt-5 pb-5 shadow-[var(--shadow-rest)] transition-[background-color,color] duration-500 ease-out"
+      >
         <motion.div
-          key={intent}
-          layout="position"
-          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
-          exit={reduce ? { opacity: 0, transition: tween.exit } : { opacity: 0, scale: 0.98, filter: "blur(4px)", transition: tween.exit }}
-          transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
-        >
-          <Body data={data} signals={signals} interactive={!ghost} />
-        </motion.div>
-      </AnimatePresence>
+          aria-hidden
+          style={{ opacity: floatOpacity, borderRadius: 32 }}
+          className="pointer-events-none absolute inset-0 shadow-[var(--shadow-float)]"
+        />
+        <AnimatePresence initial={false}>
+          {edge && (
+            <motion.div
+              key="edge"
+              aria-hidden
+              className="absolute top-0 bottom-0 left-0 z-10 w-1 origin-top"
+              style={{ backgroundColor: edge }}
+              initial={reduce ? { opacity: 0 } : { scaleY: 0 }}
+              animate={reduce ? { opacity: 1 } : { scaleY: 1 }}
+              exit={reduce ? { opacity: 0 } : { scaleY: 0, transition: tween.exit }}
+              transition={reduce ? tween.fade : spring.settle}
+            />
+          )}
+        </AnimatePresence>
 
-      <motion.div layout="position" className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        {ghost ? (
-          <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
-            <Kbd>Tab</Kbd> to keep as {def.label.toLowerCase()}
-          </span>
-        ) : (
-          <>
-            <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
-              <Kbd>Esc</Kbd> {editing ? "to cancel" : "to clear"}
+        {/* The drawing. The label and badges sit over its corners. */}
+        <motion.div layout="position" className="relative -mx-6 -mt-5">
+          <ParticleStage
+            shape={shape}
+            dot={tone.dot}
+            accent={tone.accent}
+            stars={tone.stars}
+            className={STAGE_HEIGHT[intent] ?? "h-[196px]"}
+          />
+          <div className="absolute inset-x-6 top-5 flex items-start gap-2">
+            <span className="text-muted-foreground flex items-center gap-1.5 text-[13px] leading-6 font-medium">
+              <IconSwap icon={Icon} iconClassName="size-4" />
+              {label}
             </span>
-            <motion.div style={{ opacity: btnOpacity, y: btnY }} className="flex items-center gap-1">
-              <CardActions intent={intent} data={data} summary={def.summary(data)} uid={uid} />
-              <Button size="sm" onClick={onConfirm} className="gap-1.5 rounded-full pr-2 pl-3">
-                {editing ? "Save" : "Add"} {def.label.toLowerCase()}
-                <CornerDownLeft className="size-3.5 opacity-60" aria-hidden />
-              </Button>
-            </motion.div>
-          </>
-        )}
+            <div className="ms-auto flex items-center gap-1.5">
+              <AnimatePresence initial={false} mode="popLayout">
+                {badges.map((b) => (
+                  <SignalBadge key={b.id} badge={b} />
+                ))}
+              </AnimatePresence>
+            </div>
+          </div>
+        </motion.div>
+
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={intent}
+            layout="position"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
+            exit={
+              reduce ? { opacity: 0, transition: tween.exit } : { opacity: 0, scale: 0.98, filter: "blur(4px)", transition: tween.exit }
+            }
+            transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
+          >
+            <Body data={data} signals={signals} interactive={!ghost} />
+          </motion.div>
+        </AnimatePresence>
+
+        <motion.div layout="position" className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+          {ghost ? (
+            <span className="text-muted-foreground flex items-center gap-1.5 text-[13px] font-medium">
+              <Kbd>Tab</Kbd> to keep as {def.label.toLowerCase()}
+            </span>
+          ) : (
+            <>
+              <span className="text-muted-foreground flex items-center gap-1.5 text-[13px] font-medium">
+                <Kbd>Esc</Kbd> {editing ? "to cancel" : "to clear"}
+              </span>
+              <CardActions intent={intent} data={data} summary={def.summary(data)} uid={uid} className="-me-2" />
+            </>
+          )}
+        </motion.div>
       </motion.div>
-    </div>
+    </StageContext>
   );
 }
 
@@ -119,8 +151,8 @@ function SignalBadge({ badge }: { badge: BadgeSpec }) {
       <Badge
         variant="outline"
         className={cn(
-          "h-6 gap-1 rounded-full px-2 text-[12px] font-medium text-ink-2 [&>svg]:size-3.5!",
-          badge.tone === "caution" && "border-caution/30 bg-caution/8 text-caution-text",
+          "text-ink-2 h-6 gap-1 rounded-full px-2 text-[12px] font-medium [&>svg]:size-3.5!",
+          badge.tone === "caution" && "border-caution/40 bg-caution/15 text-caution-text",
           badge.tone === "brand" && "border-brand/30 bg-brand-soft text-brand",
         )}
       >

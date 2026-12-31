@@ -5,13 +5,14 @@ import {
   type AnimationPlaybackControls,
   motion,
   type MotionValue,
+  useMotionValueEvent,
   useMotionValue,
   useReducedMotion,
   useSpring,
   useTransform,
   useVelocity,
 } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { islandPath } from "@/lib/islandShape";
 import {
   CLOSES,
@@ -59,6 +60,21 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** True inside the macOS panel. */
 export function useInPanel() {
   return useSyncExternalStore(subscribeNoop, () => Boolean(native()), () => false);
+}
+
+const LagContext = createContext<MotionValue<number> | null>(null);
+
+/**
+ * Counts the panel's openings, from the moment content starts pouring in; 0 while it's closed.
+ * Drawings gather anew each time, and rest while nobody sees them. Always 1 in a browser.
+ */
+const OpeningContext = createContext(1);
+export const useOpening = () => useContext(OpeningContext);
+
+/** How far the island's lower edge still is above its content's (px, ≤ 0), for what sits at the bottom. */
+export function useIslandLag() {
+  const rest = useMotionValue(0);
+  return useContext(LagContext) ?? rest;
 }
 
 export function MorphIsland({ children }: { children: ReactNode }) {
@@ -125,6 +141,22 @@ function Island({ children }: { children: ReactNode }) {
   );
   const clip = useTransform(d, (p) => `path("${p}")`);
 
+  // The target as a motion value, so the lag is right in the same frame the content grows.
+  const goal = useMotionValue(0);
+  useLayoutEffect(() => goal.set(openHeight), [goal, openHeight]);
+  const lag = useTransform(() => Math.min(0, h.get() - goal.get()));
+
+  const opens = useRef(0);
+  const [opening, setOpening] = useState(0);
+  const poured = useRef(false);
+  useMotionValueEvent(reveal, "change", (p) => {
+    if (p > 0.01 === poured.current) return;
+    poured.current = !poured.current;
+    if (poured.current) setOpening(++opens.current);
+  });
+  // Reduce Motion: the whole island fades in and out in place, instead of morphing.
+  const fade = useMotionValue(1);
+
   const contentOpacity = useTransform(reveal, [0, 0.6, 1], [0, 0.85, 1]);
   // No filter at all once revealed: even blur(0px) keeps the whole content in an offscreen pass.
   const contentBlur = useTransform(reveal, (p) => (p >= 0.98 ? "none" : `blur(${(1 - p) * 10}px)`));
@@ -132,9 +164,9 @@ function Island({ children }: { children: ReactNode }) {
   const contentScale = useTransform(reveal, (p) => 0.9 + 0.1 * p);
 
   // Latest values for the imperative open/close sequences.
-  const live = useRef({ openHeight, reduce });
+  const live = useRef({ reduce });
   useLayoutEffect(() => {
-    live.current = { openHeight, reduce };
+    live.current = { reduce };
   });
   const running = useRef<AnimationPlaybackControls[]>([]);
   const run = (...controls: AnimationPlaybackControls[]) => {
@@ -161,8 +193,8 @@ function Island({ children }: { children: ReactNode }) {
   const playOpen = async (max: number, forced?: string) => {
     const gen = ++generation.current;
     stopAll();
-    const final =
-      live.current.openHeight || Math.min(contentRef.current?.offsetHeight ?? 0, max - INSET_TOP - INSET_BOTTOM) || 120;
+    // Measured against this opening's room: `openHeight` still knows the last one's.
+    const final = Math.min(contentRef.current?.offsetHeight ?? 0, max - INSET_TOP - INSET_BOTTOM) || 120;
     if (live.current.reduce) {
       top.set(INSET_TOP);
       w.set(ISLAND_WIDTH);
@@ -171,9 +203,12 @@ function Island({ children }: { children: ReactNode }) {
       m.rot.set(0);
       m.wave.set(0);
       m.twin.set(0);
+      if (reveal.get() !== 1) fade.jump(0);
       reveal.set(1);
+      await run(animate(fade, 1, { duration: 0.18 }));
       return;
     }
+    fade.jump(1);
     const move = forced && forced in OPENS ? (forced as keyof typeof OPENS) : nextMove(OPENS, lastOpen.current);
     lastOpen.current = move;
     document.documentElement.dataset.islandMove = `open:${move}`; // for debugging and tests
@@ -183,7 +218,8 @@ function Island({ children }: { children: ReactNode }) {
   const playClose = async (forced?: string) => {
     const gen = ++generation.current;
     stopAll();
-    if (!live.current.reduce) {
+    if (live.current.reduce) await run(animate(fade, 0, { duration: 0.14 }));
+    else {
       const move = forced && forced in CLOSES ? (forced as keyof typeof CLOSES) : nextMove(CLOSES, lastClose.current);
       lastClose.current = move;
       document.documentElement.dataset.islandMove = `close:${move}`;
@@ -193,6 +229,7 @@ function Island({ children }: { children: ReactNode }) {
     w.jump(0);
     h.jump(0);
     reveal.jump(0);
+    setOpening(0);
     post("closed");
   };
 
@@ -274,7 +311,7 @@ function Island({ children }: { children: ReactNode }) {
   }, [open, openHeight, contentHeight]);
 
   return (
-    <>
+    <motion.div style={{ opacity: fade }}>
       {/*
         Each layer is its own composited SVG, so a repaint of one never redraws another. The
         shadow is a dark copy of the shape blurred by the GPU (a CSS blur on a composited layer)
@@ -287,7 +324,7 @@ function Island({ children }: { children: ReactNode }) {
         <motion.path d={d} />
       </svg>
       <svg aria-hidden className="island-layer">
-        <motion.path d={d} fill="#ffffff" />
+        <motion.path d={d} className="island-fill" />
         <motion.path d={d} fill="none" stroke="rgb(26 26 25 / 0.08)" strokeWidth={1} />
       </svg>
       {/* The drifting rim repaints every frame, so it gets a layer of its own and only runs while open. */}
@@ -326,10 +363,12 @@ function Island({ children }: { children: ReactNode }) {
             ref={contentRef}
             style={{ opacity: contentOpacity, filter: contentBlur, scale: contentScale, transformOrigin: "50% 30%" }}
           >
-            {children}
+            <OpeningContext value={opening}>
+              <LagContext value={lag}>{children}</LagContext>
+            </OpeningContext>
           </motion.div>
         </div>
       </motion.div>
-    </>
+    </motion.div>
   );
 }

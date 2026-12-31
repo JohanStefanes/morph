@@ -34,7 +34,7 @@ export function RandomCard({ data, interactive }: CardProps<RandomData>) {
                 className={
                   data.kind === "dice"
                     ? "grid size-14 place-items-center rounded-md bg-secondary text-[28px] font-[550] tabular-nums"
-                    : "text-[32px] leading-9 font-[550] tracking-[-0.02em] text-balance break-words"
+                    : "text-[44px] leading-[48px] font-semibold tracking-[-0.04em] text-balance break-words"
                 }
               >
                 {r}

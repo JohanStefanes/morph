@@ -1,9 +1,8 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { dayShift, formatIn, type TimezoneData } from "@/lib/parse/timezone";
-import { Chip, Field, HeroNumber, Meta, Missing } from "./shared";
+import { Chip, Field, HeroNumber, Meta, Missing, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 export function TimezoneCard({ data }: CardProps<TimezoneData>) {
@@ -14,6 +13,8 @@ export function TimezoneCard({ data }: CardProps<TimezoneData>) {
     const id = setInterval(() => setNow(new Date()), 15_000);
     return () => clearInterval(id);
   }, [data.isNow]);
+
+  useStage(data.isNow ? { at: now } : {});
 
   if (!data.to || !data.instant) {
     return (
@@ -26,20 +27,17 @@ export function TimezoneCard({ data }: CardProps<TimezoneData>) {
   const shift = dayShift(data.from.tz, data.to.tz, at);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <Field index={0} className="flex flex-col gap-2">
-        <HeroNumber className="text-ink-2">{formatIn(data.from.tz, at)}</HeroNumber>
-        <Chip>{data.from.label}</Chip>
-      </Field>
-      <Field index={1} className="text-muted-foreground">
-        <ArrowRight className="size-5" aria-hidden />
-      </Field>
-      <Field index={2} className="flex flex-col items-end gap-2">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <Field index={0} className="flex flex-col gap-1">
         <HeroNumber>{formatIn(data.to.tz, at)}</HeroNumber>
-        <div className="flex items-center gap-2">
-          {shift !== 0 && <Meta>{shift > 0 ? "next day" : "previous day"}</Meta>}
-          <Chip>{data.to.label}</Chip>
-        </div>
+        <Meta>
+          {shift !== 0 && (shift > 0 ? "next day, " : "previous day, ")}in {data.to.label}
+        </Meta>
+      </Field>
+      <Field index={1}>
+        <Chip>
+          <span className="tabular-nums">{formatIn(data.from.tz, at)}</span> {data.from.label}
+        </Chip>
       </Field>
     </div>
   );

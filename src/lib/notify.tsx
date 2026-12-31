@@ -8,14 +8,14 @@ type NotifyOptions = {
   action?: { label: string; onClick: () => void };
   /** Replaces an existing toast with the same id instead of stacking. */
   id?: string;
-  /** Hovering pauses the timer; swiping down dismisses early. */
+  /** Hovering pauses the timer; swiping up dismisses early. */
   duration?: number;
 };
 
 /**
  * The app's one toast. Headless `toast.custom` keeps Sonner's stacking, swipe and
  * hover-to-pause, while the card itself uses the design tokens. No close button:
- * it times out, or you swipe it left, right or down.
+ * it times out, or you swipe it left, right or up.
  */
 export function notify(message: string, { lead, action, id, duration = action ? 6000 : 4000 }: NotifyOptions = {}) {
   return toast.custom(

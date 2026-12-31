@@ -10,7 +10,7 @@ export function ReminderPill({ data }: CardProps<ReminderData>) {
   return (
     <Field index={0} className="flex flex-wrap items-center justify-between gap-3">
       {data.task ? (
-        <h2 className="min-w-0 text-[17px] leading-6 font-[550] tracking-[-0.01em] text-pretty break-words">{data.task}</h2>
+        <h2 className="min-w-0 text-[28px] leading-8 font-semibold tracking-[-0.03em] text-pretty break-words">{data.task}</h2>
       ) : (
         <Missing>No task yet</Missing>
       )}

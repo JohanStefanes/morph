@@ -38,7 +38,11 @@ export function ConvertCard({ data, interactive }: CardProps<ConvertData>) {
 
   const unitSelect = (value: string, onChange: (v: string) => void, label: string) => (
     <Select value={value} onValueChange={onChange} disabled={!interactive}>
-      <SelectTrigger size="sm" aria-label={label} className="h-7 w-fit gap-1 border-none bg-secondary px-2.5 text-[13px] font-medium text-ink-2 shadow-none">
+      <SelectTrigger
+        size="sm"
+        aria-label={label}
+        className="bg-secondary text-ink-2 h-7 w-fit gap-1 rounded-full border-none px-2.5 text-[13px] font-medium shadow-none"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -52,19 +56,23 @@ export function ConvertCard({ data, interactive }: CardProps<ConvertData>) {
   );
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <Field index={0} className="flex flex-col gap-2">
-        <HeroNumber className="text-ink-2">{fmt(data.value)}</HeroNumber>
-        {unitSelect(from, (v) => setUnits({ from: v, to }), "From unit")}
-      </Field>
-      <Field index={1}>
-        <Button size="icon-sm" variant="ghost" aria-label="Swap units" disabled={!interactive} onClick={() => setUnits({ from: to, to: from })}>
-          <ArrowLeftRight />
-        </Button>
-      </Field>
-      <Field index={2} className="flex min-w-0 flex-col items-end gap-2">
+    <div className="flex flex-col gap-3">
+      <Field index={0} className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <HeroNumber>{result === null ? "—" : <AnimatedNumber value={result} format={fmt} />}</HeroNumber>
         {unitSelect(to, (v) => setUnits({ from, to: v }), "To unit")}
+      </Field>
+      <Field index={1} className="flex items-center gap-2">
+        <Meta className="tabular-nums">{fmt(data.value)}</Meta>
+        {unitSelect(from, (v) => setUnits({ from: v, to }), "From unit")}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Swap units"
+          disabled={!interactive}
+          onClick={() => setUnits({ from: to, to: from })}
+        >
+          <ArrowLeftRight />
+        </Button>
       </Field>
       <Meta className="sr-only">
         {data.value} {from} is {result} {to}

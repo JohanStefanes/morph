@@ -3,7 +3,7 @@
 import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun, Umbrella, Wind, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { localPlace, skyFor, type Sky, type WeatherData, type WeatherReport } from "@/lib/parse/weather";
-import { Chip, Field, HeroNumber, Meta, Missing } from "./shared";
+import { Chip, Field, HeroNumber, Meta, Missing, useStage } from "./shared";
 import type { CardProps } from "./types";
 
 const SKY_ICON: Record<Sky, LucideIcon> = {
@@ -94,6 +94,10 @@ function useWeather(place: string | null): State {
 export function WeatherCard({ data }: CardProps<WeatherData>) {
   const place = data.place ?? localPlace();
   const state = useWeather(place);
+  const report = state.status === "done" ? state.report : null;
+  const first = report?.days[data.day === "tomorrow" ? 1 : 0];
+  const live = data.day === "now" && data.span <= 1;
+  useStage(report && first ? { sky: skyFor(live ? report.current.code : first.code).sky, night: live && !report.current.isDay } : {});
 
   if (!place) {
     return (

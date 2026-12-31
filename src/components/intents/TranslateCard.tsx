@@ -72,7 +72,7 @@ export function TranslateCard({ data, interactive }: CardProps<TranslateData>) {
         {state.status === "loading" && <Missing>Translating…</Missing>}
         {state.status === "error" && <Missing>{state.message}</Missing>}
         {state.status === "done" && (
-          <p lang={state.translation.to} className="text-[22px] leading-[30px] font-semibold tracking-tight text-balance">
+          <p lang={state.translation.to} className="text-[28px] leading-8 font-semibold tracking-[-0.03em] text-balance">
             {state.translation.text}
           </p>
         )}
