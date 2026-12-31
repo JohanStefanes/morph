@@ -127,9 +127,15 @@ export function Morph() {
     readiness.set(ghost ? target * 0.4 : target);
   }, [target, ghost, readiness]);
 
-  // Announce commits (and completions) for screen readers.
+  // Announce commits (and completions) for screen readers, once the type has stopped changing.
   const committedIntent = ui.kind === "committed" ? ui.intent : null;
-  const liveMessage = committedIntent ? `Showing ${registry[committedIntent].label.toLowerCase()} card` : announcement;
+  const [steadyIntent, setSteadyIntent] = useState<CardIntent | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setSteadyIntent(committedIntent), committedIntent ? 1000 : 0);
+    return () => clearTimeout(id);
+  }, [committedIntent]);
+  const steadyMessage = steadyIntent === committedIntent ? `Showing ${committedIntent && registry[committedIntent].label.toLowerCase()} card` : "";
+  const liveMessage = committedIntent ? steadyMessage : announcement;
 
   /** Clear the input. When editing a saved item, it returns to the list unchanged. */
   const reset = () => {
