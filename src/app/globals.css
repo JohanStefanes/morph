@@ -123,6 +123,13 @@
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior-y: none;
   }
+  /* The page scrolls itself to keep the card in view; a scrollbar would only flash at the edge of the panel. */
+  html {
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
+  }
   /* mobile-native: fire click on tap without the double-tap-zoom wait */
   button,
   a,
