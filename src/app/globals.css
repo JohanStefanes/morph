@@ -38,14 +38,15 @@
   /* Morph extras */
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
+  --color-signal: var(--signal);
   --color-ink-2: var(--ink-2);
   --color-line-strong: var(--line-strong);
   --color-positive: var(--positive);
   --color-caution: var(--caution);
   --color-caution-text: var(--caution-text);
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui;
   --font-mono: var(--font-geist-mono), ui-monospace;
-  --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui;
   --radius-shell: var(--radius-2xl);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -54,7 +55,7 @@
 :root {
   --radius: 0.75rem;
 
-  --background: #fafaf9;
+  --background: #f3f3f0;
   --foreground: #1a1a19;
   --card: #ffffff;
   --card-foreground: #1a1a19;
@@ -62,21 +63,22 @@
   --popover-foreground: #1a1a19;
 
   --primary: #1a1a19;
-  --primary-foreground: #fafaf9;
+  --primary-foreground: #ffffff;
   --secondary: #f4f4f2;
   --secondary-foreground: #1a1a19;
   --muted: #f4f4f2;
-  --muted-foreground: #706e68; /* was #8f8d86 (3.0–3.3:1); now ≥4.6:1 on card, page and secondary */
-  --accent: #eef1fd;
-  --accent-foreground: #3b5bdb;
+  --muted-foreground: #6b6963; /* ≥4.5:1 on card, page and secondary */
+  --accent: #f0f0ec;
+  --accent-foreground: #1a1a19;
   --destructive: #e03131;
 
   --border: #e8e7e4;
   --input: #e8e7e4;
-  --ring: #3b5bdb;
+  --ring: #1a1a19;
 
-  --brand: #3b5bdb;
-  --brand-soft: #eef1fd;
+  --brand: #c4320a; /* the accent as text: 5.4:1 on white */
+  --brand-soft: #ffe9e1;
+  --signal: #ff4a1c; /* the accent as a surface: send button, caret, dots */
   --ink-2: #57564f;
   --line-strong: #d6d4cf;
   --positive: #2f9e44;
@@ -86,9 +88,17 @@
 
   --shadow-rest: 0 1px 2px rgb(26 26 25 / 0.04), 0 1px 1px rgb(26 26 25 / 0.03);
   --shadow-lift: 0 1px 2px rgb(26 26 25 / 0.04), 0 8px 24px -6px rgb(26 26 25 / 0.08);
+  --shadow-dock: 0 0 0 1px rgb(26 26 25 / 0.05), 0 2px 4px rgb(26 26 25 / 0.04), 0 12px 32px -8px rgb(26 26 25 / 0.16);
   --shadow-float: 0 2px 4px rgb(26 26 25 / 0.04), 0 20px 48px -12px rgb(26 26 25 / 0.14);
 
   color-scheme: light;
+}
+
+/* The page colour, registered so it can fade when a card tints it. */
+@property --page {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f3f3f0;
 }
 
 @layer base {
@@ -99,9 +109,10 @@
     @apply font-sans;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background-color: var(--page);
+    transition: --page 700ms var(--ease-out);
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "ss01", "cv11";
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -140,7 +151,7 @@
     transition-duration: 150ms;
     transition-timing-function: var(--ease-out);
   }
-  /* One verified focus indicator for every shadcn control: brand at 5.7:1 on card and page */
+  /* One verified focus indicator for every shadcn control: ink on the page, the card's own ink inside a card */
   [data-slot]:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

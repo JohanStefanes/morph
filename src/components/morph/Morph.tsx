@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUp } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion, useSpring } from "motion/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "@/components/intents/registry";
@@ -10,6 +11,8 @@ import type { CardIntent, IntentResult } from "@/lib/laya/types";
 import { spring, tween } from "@/lib/motion";
 import { parseFor, parsers } from "@/lib/parse";
 import { type GatedSignals, gateSignals, neutralGated } from "@/lib/signals";
+import { orb } from "@/lib/stage/shapes";
+import { toneFor } from "@/lib/stage/tones";
 import { cn } from "@/lib/utils";
 import { DraftContext } from "@/components/intents/shared";
 import { CardView } from "./CardView";
@@ -20,7 +23,7 @@ import { FirstRunHint } from "./FirstRunHint";
 import { IntentChips } from "./IntentChips";
 import { IntentPalette } from "./IntentPalette";
 import { LatencyHud } from "./LatencyHud";
-import { MorphContainer } from "./MorphContainer";
+import { ParticleStage } from "./ParticleStage";
 import { RecentStack } from "./RecentStack";
 import { newId, type SavedItem, savedItems } from "@/lib/savedItems";
 import { notify } from "@/lib/notify";
@@ -55,6 +58,7 @@ function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSig
     edge: def.edge?.(signals, data) ?? null,
     summary: def.summary(data),
     completeness: parsers[intent].complete(data),
+    tone: toneFor(intent, data),
   };
 }
 
@@ -66,7 +70,7 @@ function IntentCard<K extends CardIntent>(props: {
   ghost: boolean;
   editing: boolean;
   uid: string;
-  onConfirm: () => void;
+  edge: string | null;
 }) {
   const { intent, text, signals } = props;
   const data = useMemo(() => parseFor(intent, text, { colorMood: signals.colorMood }), [intent, text, signals.colorMood]);
@@ -77,6 +81,7 @@ export function Morph() {
   const flags = useSearchFlags();
   const reduce = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const [text, setText] = useState("");
   const { result, resultText, status, hud } = useIntent(text);
@@ -106,7 +111,9 @@ export function Morph() {
     const nextIntent = activeIntent(next.ui);
     const prevIntent = activeIntent(mem.ui);
     setMem(next);
-    setGated(nextIntent ? gateSignals(prevIntent === nextIntent ? gated : neutralGated, result, registry[nextIntent].signals) : neutralGated);
+    setGated(
+      nextIntent ? gateSignals(prevIntent === nextIntent ? gated : neutralGated, result, registry[nextIntent].signals) : neutralGated,
+    );
     if (next.ui.kind === "choose" && mem.ui.kind !== "choose") setChip(0);
   }
 
@@ -129,6 +136,23 @@ export function Morph() {
   // Announce commits (and completions) for screen readers.
   const committedIntent = ui.kind === "committed" ? ui.intent : null;
   const liveMessage = committedIntent ? `Showing ${registry[committedIntent].label.toLowerCase()} card` : announcement;
+
+  // The page picks up a breath of the card's colour.
+  const glow = meta && !ghost ? meta.tone : null;
+  useEffect(() => {
+    const page = document.body.style;
+    if (glow) page.setProperty("--page", `color-mix(in oklab, ${glow.bg} ${glow.ink === "#ffffff" ? 6 : 16}%, var(--background))`);
+    else page.removeProperty("--page");
+  }, [glow]);
+
+  const idle = !intent && ui.kind !== "choose";
+  /** What the send button does right now; null while there's nothing to add. */
+  const sendLabel =
+    ui.kind === "choose"
+      ? `Use ${registry[ui.options[chip]].label.toLowerCase()}`
+      : intent && text.trim()
+        ? `${editingId !== null ? "Save" : "Add"} ${registry[intent].label.toLowerCase()}`
+        : null;
 
   /** Clear the input. When editing a saved item, it returns to the list unchanged. */
   const reset = () => {
@@ -288,6 +312,17 @@ export function Morph() {
     clear: reset,
   });
 
+  // Keep the card in view above the input as it appears and grows.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!intent || !card) return;
+    const reveal = () => window.scrollTo({ top: document.documentElement.scrollHeight });
+    reveal();
+    const grow = new ResizeObserver(reveal);
+    grow.observe(card);
+    return () => grow.disconnect();
+  }, [intent, draftId]);
+
   // Focus the input on load, and whenever "/" is pressed elsewhere on the page.
   useEffect(() => {
     inputRef.current?.focus();
@@ -305,61 +340,57 @@ export function Morph() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <main id="main" className="mx-auto w-full max-w-[560px] px-4 pt-[14vh] pb-24 sm:px-0 sm:pt-[22vh]">
+      {/*
+        The input is first in the DOM (focus order, and the menu bar app focuses the first input)
+        but sits at the bottom; the card grows above it, and saved cards above that.
+      */}
+      <main id="main" className="mx-auto flex min-h-dvh w-full max-w-[560px] flex-col justify-end gap-3 px-4 pt-6 sm:px-0">
         <h1 className="sr-only">Morph</h1>
-        <MorphContainer readiness={readiness} edge={ghost ? null : (meta?.edge ?? null)}>
-          <motion.div layout="position" className="relative flex h-[72px] items-center px-5">
-            <input
-              ref={inputRef}
-              value={text}
-              onChange={(e) => {
-                const v = e.target.value;
-                setText(v);
-                if (!v.trim()) {
-                  setMem(initialMemory);
-                  setGated(neutralGated);
-                }
-              }}
-              onKeyDown={onKeyDown}
-              aria-label="Type anything"
-              aria-describedby="morph-hint"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="done"
-              className="relative z-[1] h-8 w-full bg-transparent pe-6 text-[22px] leading-8 font-[450] tracking-[-0.01em] text-foreground caret-brand outline-none"
-            />
-            {text === "" && <CyclingPlaceholder />}
-            <span
-              aria-hidden
+
+        <div
+          style={{ backgroundImage: "linear-gradient(to top, var(--page) 60%, transparent)" }}
+          className="sticky bottom-0 z-20 order-last -mx-4 px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        >
+          <div className="bg-popover relative flex h-16 items-center rounded-full ps-6 pe-3 shadow-[var(--shadow-dock)]">
+            <div className="relative min-w-0 flex-1">
+              <input
+                ref={inputRef}
+                value={text}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setText(v);
+                  if (!v.trim()) {
+                    setMem(initialMemory);
+                    setGated(neutralGated);
+                  }
+                }}
+                onKeyDown={onKeyDown}
+                aria-label="Type anything"
+                aria-describedby="morph-hint"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="done"
+                className="text-foreground caret-signal relative z-[1] block h-10 w-full bg-transparent pe-3 text-[18px] leading-6 tracking-[-0.015em] outline-none"
+              />
+              {text === "" && <CyclingPlaceholder />}
+            </div>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => (ui.kind === "choose" ? pick(ui.options[chip]) : complete())}
+              disabled={!sendLabel}
+              aria-label={sendLabel ?? "Add card"}
               className={cn(
-                "absolute end-5 size-1.5 rounded-full bg-brand transition-opacity duration-300 ease-out",
-                status === "thinking" ? "opacity-60" : "opacity-0",
+                "focus-visible:outline-ring grid size-10 shrink-0 place-items-center rounded-full text-white transition-[background-color,scale] duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 enabled:active:scale-[0.94]",
+                sendLabel ? "bg-signal" : "bg-line-strong",
+                status === "thinking" && sendLabel && "animate-pulse motion-reduce:animate-none",
               )}
-            />
-          </motion.div>
-
-          <AnimatePresence initial={false} mode="popLayout">
-            {intent && (
-              <motion.div
-                key={`card-${draftId}`}
-                layoutId={reduce ? undefined : `item-${draftId}`}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, filter: "blur(4px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, transition: tween.exit }}
-                transition={reduce ? tween.fade : { ...spring.settle, delay: 0.04 }}
-              >
-                <GhostPreview ghost={ghost}>
-                  <DraftContext value={draft}>
-                    <IntentCard intent={intent} text={text} signals={gated} readiness={readiness} ghost={ghost} editing={editingId !== null} uid={String(draftId)} onConfirm={complete} />
-                  </DraftContext>
-                </GhostPreview>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </MorphContainer>
-
-        <FirstRunHint show={!intent && ui.kind !== "choose" && saved.length === 0 && !flags.demo} />
+            >
+              <ArrowUp className="size-5" strokeWidth={2.5} aria-hidden />
+            </button>
+          </div>
+        </div>
 
         <IntentChips
           options={ui.kind === "choose" ? ui.options : null}
@@ -368,7 +399,60 @@ export function Morph() {
           onPick={pick}
         />
 
-        <RecentStack items={saved.filter((x) => x.id !== editingId)} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
+        <FirstRunHint
+          show={idle && saved.length === 0 && !flags.demo}
+          onTry={(example) => {
+            setText(example);
+            inputRef.current?.focus();
+          }}
+        />
+
+        <AnimatePresence initial={false} mode="popLayout">
+          {intent && (
+            <motion.div
+              key={`card-${draftId}`}
+              ref={cardRef}
+              layoutId={reduce ? undefined : `item-${draftId}`}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 48, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, transition: tween.exit }}
+              transition={reduce ? tween.fade : spring.settle}
+              className="order-3"
+            >
+              <GhostPreview ghost={ghost}>
+                <DraftContext value={draft}>
+                  <IntentCard
+                    intent={intent}
+                    text={text}
+                    signals={gated}
+                    readiness={readiness}
+                    ghost={ghost}
+                    editing={editingId !== null}
+                    uid={String(draftId)}
+                    edge={ghost ? null : (meta?.edge ?? null)}
+                  />
+                </DraftContext>
+              </GhostPreview>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <RecentStack idle={idle} items={saved.filter((x) => x.id !== editingId)} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
+
+        <AnimatePresence initial={false}>
+          {!intent && (
+            <motion.div
+              key="orb"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: tween.exit }}
+              transition={tween.crossfade}
+              className="order-1 grid flex-1 place-items-center"
+            >
+              <ParticleStage shape={orb} dot="#141413" accent="#ff4a1c" className={saved.length ? "h-[150px]" : "h-[280px]"} />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <p id="morph-hint" className="sr-only">
           Type anything. Enter adds the card, Escape clears, Tab keeps a preview, slash opens every card type.

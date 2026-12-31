@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } fr
 import { Plus, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { spring, tween } from "@/lib/motion";
+import type { StageExtra } from "@/lib/stage/shapes";
 import { cn } from "@/lib/utils";
 
 /** Lets a card write back into the main input — the text stays the source of truth. */
@@ -12,6 +13,19 @@ export const DraftContext = createContext<{
   /** A choice made on the card that the text doesn't carry (e.g. an expense category), kept when saving. */
   setCategory?: (category: string | null) => void;
 } | null>(null);
+
+/** Lets a card's own controls (steppers, sliders, a running clock) reach the drawing above it. */
+export const StageContext = createContext<(extra: StageExtra) => void>(() => {});
+
+/** Reports the values the drawing should show. Pass only primitives, dates or number arrays. */
+export function useStage(extra: StageExtra) {
+  const report = useContext(StageContext);
+  const key = JSON.stringify(extra);
+  useEffect(() => {
+    report(extra);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands in for `extra`, a new object every render
+  }, [key, report]);
+}
 
 const placeholderClass =
   "inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground";
@@ -126,11 +140,11 @@ export function IconSwap({ icon: Icon, className, iconClassName = "size-4" }: { 
 }
 
 export function HeroNumber({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[32px] leading-9 font-[550] tracking-[-0.02em] tabular-nums", className)}>{children}</div>;
+  return <div className={cn("text-[44px] leading-[48px] font-semibold tracking-[-0.04em] tabular-nums", className)}>{children}</div>;
 }
 
 export function Meta({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("text-[13px] leading-[18px] font-medium text-muted-foreground", className)}>{children}</div>;
+  return <div className={cn("text-[15px] leading-5 text-muted-foreground", className)}>{children}</div>;
 }
 
 export function formatWhen(date: Date, hasTime: boolean, now = new Date()) {

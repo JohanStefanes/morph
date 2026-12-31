@@ -19,7 +19,7 @@ export function IntentChips({
 }) {
   const reduce = useReducedMotion();
   return (
-    <div className="flex h-11 items-start justify-center gap-2 pt-3" role="group" aria-label="Did you mean"
+    <div className="order-5 flex justify-center gap-2 empty:hidden" role="group" aria-label="Did you mean"
       aria-describedby={options ? "chips-hint" : undefined}>
       <AnimatePresence mode="popLayout">
         {options?.map((intent, i) => {
@@ -38,7 +38,7 @@ export function IntentChips({
               transition={reduce ? tween.fade : { ...spring.snappy, delay: i * 0.04 }}
               whileTap={reduce ? undefined : { scale: 0.96 }}
               className={cn(
-                "relative flex h-8 items-center gap-1.5 overflow-hidden rounded-full border bg-card px-3 text-[13px] font-medium text-ink-2 shadow-[var(--shadow-rest)] transition-[border-color,color] duration-150 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "relative flex h-8 items-center gap-1.5 overflow-hidden rounded-full border bg-popover px-3 text-[13px] font-medium text-ink-2 shadow-[var(--shadow-rest)] transition-[border-color,color] duration-150 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 active === i ? "border-brand/40 text-foreground" : "border-border",
               )}
             >

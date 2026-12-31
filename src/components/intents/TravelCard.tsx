@@ -6,8 +6,7 @@ import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { TravelData } from "@/lib/parse/travel";
-import { TRANSPORT_ICON } from "./icons";
-import { Chip, Field, IconSwap, Meta, Placeholder } from "./shared";
+import { Chip, Field, Meta, Placeholder } from "./shared";
 import type { CardProps } from "./types";
 
 const short = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -16,21 +15,17 @@ export function TravelCard({ data, signals, interactive }: CardProps<TravelData>
   const [range, setRange] = useState<DateRange | undefined>(undefined);
   const from = range?.from ?? data.start ?? undefined;
   const to = range ? range.to : (data.end ?? undefined);
-  const Icon = TRANSPORT_ICON[signals.transport ?? "unspecified"];
 
   return (
     <div className="flex flex-col gap-3">
       <Field index={0} className="flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-ink-2">
-          <IconSwap icon={Icon} iconClassName="size-5" />
-        </span>
         <div className="flex min-w-0 flex-col">
           {data.destination ? (
-            <h2 className="flex flex-wrap items-center gap-x-2 text-[17px] leading-6 font-[550]">
+            <h2 className="flex flex-wrap items-center gap-x-2 text-[28px] leading-8 font-semibold tracking-[-0.03em]">
               {data.origin && (
                 <>
                   <span className="text-ink-2">{data.origin}</span>
-                  <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
+                  <ArrowRight className="text-muted-foreground size-4" aria-hidden />
                 </>
               )}
               {data.destination}
@@ -44,7 +39,11 @@ export function TravelCard({ data, signals, interactive }: CardProps<TravelData>
       <Field index={1}>
         <Popover>
           <PopoverTrigger asChild disabled={!interactive}>
-            <button type="button" aria-label={from ? "Change dates" : "Add dates"} className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <button
+              type="button"
+              aria-label={from ? "Change dates" : "Add dates"}
+              className="focus-visible:outline-ring rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
               {from ? (
                 <Chip icon={CalendarRange}>
                   {short(from)}

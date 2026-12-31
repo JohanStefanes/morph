@@ -23,10 +23,10 @@ export function CountdownCard({ data }: CardProps<CountdownData>) {
     <div className="flex flex-col gap-3">
       <Field index={0} className="flex flex-wrap items-end gap-x-3 gap-y-1">
         {data.days === 0 ? (
-          <HeroNumber className="text-[44px] leading-[48px]">Today</HeroNumber>
+          <HeroNumber>Today</HeroNumber>
         ) : (
           <>
-            <HeroNumber className="text-[44px] leading-[48px]">
+            <HeroNumber>
               <AnimatedNumber value={n} format={(v) => Math.round(v).toLocaleString("en-US")} />
             </HeroNumber>
             <span className="pb-1.5 text-[17px] leading-6 font-[550] text-ink-2">

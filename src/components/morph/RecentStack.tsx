@@ -12,6 +12,7 @@ import { spring, tween } from "@/lib/motion";
 import { notify } from "@/lib/notify";
 import { parseFor } from "@/lib/parse";
 import { exportItems, mergeImported, parseImport, type SavedItem, savedItems } from "@/lib/savedItems";
+import { toneFor } from "@/lib/stage/tones";
 import { cn } from "@/lib/utils";
 import { CardActions } from "./CardActions";
 import { ExpenseSummary } from "./ExpenseSummary";
@@ -28,11 +29,14 @@ const fold = (s: string) =>
 /** Saved cards. They stay until deleted; each row reopens its card for editing. */
 export function RecentStack({
   items,
+  idle,
   flyingId,
   onOpen,
   onDelete,
 }: {
   items: SavedItem[];
+  /** Nothing is being typed: the empty list may offer Import. */
+  idle: boolean;
   /** The row arriving from the shell via the shared layoutId; it flies instead of fading. */
   flyingId: number | null;
   onOpen: (item: SavedItem) => void;
@@ -85,9 +89,10 @@ export function RecentStack({
             exit={{ opacity: 0, transition: tween.exit }}
             transition={reduce ? tween.fade : spring.settle}
             // Same surface as the input shell; rows inside sit 8px in, so their radius is 28 − 8 = 20.
-            className="mt-4 flex flex-col gap-0.5 rounded-shell border border-border bg-card p-2 shadow-[var(--shadow-rest)]"
+            layoutScroll
+            className="order-2 flex max-h-[min(46dvh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-shell bg-card px-2 shadow-[var(--shadow-rest)]"
           >
-            <div className="flex items-center gap-1 px-1 pb-1">
+            <div className="sticky top-0 z-10 -mx-2 flex items-center gap-1 bg-card px-3 pt-2 pb-1">
               {items.length >= SEARCH_FROM ? (
                 <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-muted-foreground focus-within:bg-secondary">
                   <Search className="size-4 shrink-0" aria-hidden />
@@ -101,7 +106,7 @@ export function RecentStack({
                   />
                 </label>
               ) : (
-                <span className="flex-1 px-2 text-[13px] font-medium text-muted-foreground">Saved</span>
+                <span className="flex-1 px-2 text-[15px] font-semibold tracking-[-0.02em] text-foreground">Saved</span>
               )}
               {hasExpenses && (
                 <ToolbarButton label="Expense summary" onClick={() => setExpensesOpen(true)}>
@@ -128,8 +133,8 @@ export function RecentStack({
       </AnimatePresence>
 
       {/* Import stays available even with an empty list (e.g. on a new machine). */}
-      {items.length === 0 && (
-        <div className="mt-3 flex justify-center">
+      {items.length === 0 && idle && (
+        <div className="order-6 flex justify-center">
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => fileRef.current?.click()}>
             <Upload /> Import cards
           </Button>
@@ -169,6 +174,7 @@ function Row({
   const [active, setActive] = useState(false);
   const def = registry[item.intent];
   const Icon = def.icon;
+  const tone = useMemo(() => toneFor(item.intent, parseFor(item.intent, item.text, { ref: new Date(item.createdAt) })), [item]);
   const pending = item.dueAt && !item.firedAt ? new Date(item.dueAt) : null;
   const data = useMemo(() => (active ? parseFor(item.intent, item.text, { ref: new Date(item.createdAt) }) : null), [active, item]);
 
@@ -196,10 +202,10 @@ function Row({
         aria-label={`Edit ${def.label.toLowerCase()}: ${item.summary}`}
         className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 ps-2 pe-11 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        {/* Age reads through the tile fading, never through the text. */}
+        {/* The tile wears the card's colours. */}
         <span
-          className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-foreground transition-[opacity,background-color] duration-150 group-hover:bg-card group-hover:opacity-100"
-          style={{ opacity: Math.max(0.45, 1 - index * 0.14) }}
+          className="grid size-10 shrink-0 place-items-center rounded-md shadow-[inset_0_0_0_1px_var(--swatch-outline)]"
+          style={{ backgroundColor: tone.bg, color: tone.dot }}
         >
           <Icon className="size-5" aria-hidden />
         </span>

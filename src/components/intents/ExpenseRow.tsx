@@ -15,31 +15,8 @@ export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData
   const category = picked ?? signals.expenseCategory ?? "other";
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <Field index={0} className="flex min-w-0 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-secondary text-ink-2">
-          <IconSwap icon={CATEGORY_ICON[category]} iconClassName="size-5" />
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          {data.item ? <h2 className="text-[17px] leading-6 font-[550] text-pretty break-words">{data.item}</h2> : <Placeholder insert=" on ">Add what it was for</Placeholder>}
-          <Select value={category} onValueChange={(v) => {
-              setPicked(v as ExpenseCategory);
-              draft?.setCategory?.(v);
-            }} disabled={!interactive}>
-            <SelectTrigger size="sm" className="h-7 w-fit gap-1 rounded-full border-none bg-secondary px-2.5 text-[13px] font-medium text-ink-2 shadow-none" aria-label="Category">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <SelectItem key={c} value={c}>
-                  {CATEGORY_LABEL[c]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </Field>
-      <Field index={1}>
+    <div className="flex flex-col gap-2">
+      <Field index={0}>
         {data.amount !== null ? (
           <HeroNumber>
             <AnimatedNumber value={data.amount} format={(v) => formatAmount(v, data.currency)} />
@@ -47,6 +24,37 @@ export function ExpenseRow({ data, signals, interactive }: CardProps<ExpenseData
         ) : (
           <Missing>No amount yet</Missing>
         )}
+      </Field>
+      <Field index={1} className="flex min-w-0 flex-wrap items-center gap-2">
+        {data.item ? (
+          <h2 className="text-muted-foreground text-[15px] leading-5 text-pretty break-words">{data.item}</h2>
+        ) : (
+          <Placeholder insert=" on ">Add what it was for</Placeholder>
+        )}
+        <Select
+          value={category}
+          onValueChange={(v) => {
+            setPicked(v as ExpenseCategory);
+            draft?.setCategory?.(v);
+          }}
+          disabled={!interactive}
+        >
+          <SelectTrigger
+            size="sm"
+            className="bg-secondary text-ink-2 h-7 w-fit gap-1 rounded-full border-none px-2.5 text-[13px] font-medium shadow-none"
+            aria-label="Category"
+          >
+            <IconSwap icon={CATEGORY_ICON[category]} iconClassName="size-3.5" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {EXPENSE_CATEGORIES.map((c) => (
+              <SelectItem key={c} value={c}>
+                {CATEGORY_LABEL[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
     </div>
   );
