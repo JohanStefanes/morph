@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, Check, ChevronRight, CircleCheck, Download, Search, Upload, Wallet, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, type MotionStyle, useReducedMotion } from "motion/react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { registry, summaryOf } from "@/components/intents/registry";
 import { Button } from "@/components/ui/button";
@@ -41,12 +41,15 @@ const fold = (s: string) =>
 /** Saved cards. They stay until deleted; each row reopens its card for editing. */
 export const RecentStack = memo(function RecentStack({
   items,
+  room,
   idle,
   flyingId,
   onOpen,
   onDelete,
 }: {
   items: SavedItem[];
+  /** The height left above the card being typed (px); 0 hides the list, null means no card. */
+  room: number | null;
   /** Nothing is being typed: the empty list may offer Import. */
   idle: boolean;
   /** The row arriving from the shell via the shared layoutId; it flies instead of fading. */
@@ -165,7 +168,12 @@ export const RecentStack = memo(function RecentStack({
             transition={reduce ? tween.fade : spring.settle}
             // Same surface as the input shell; rows inside sit 8px in, so their radius is 28 − 8 = 20.
             layoutScroll
-            className="order-2 flex max-h-[min(46dvh,420px)] in-[[data-shell=panel]]:max-h-[300px] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-shell bg-card px-2 shadow-[var(--shadow-rest)]"
+            style={{ "--list-room": room === null ? "100dvh" : `${room}px` } as MotionStyle}
+            // Hidden, it keeps its scroll position and gives back its gap.
+            className={cn(
+              "order-2 flex max-h-[min(46dvh,420px,var(--list-room))] in-[[data-shell=panel]]:max-h-[min(300px,var(--list-room))] flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-shell bg-card px-2 shadow-[var(--shadow-rest)]",
+              room === 0 && "invisible -mb-3",
+            )}
           >
             <div className="sticky top-0 z-10 -mx-2 flex items-center gap-1 bg-card px-3 pt-2 pb-1">
               <div role="tablist" aria-label="Saved cards" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-secondary p-0.5">

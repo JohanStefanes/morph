@@ -2,7 +2,7 @@
 
 import { ArrowUp } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion, useSpring } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { registry } from "@/components/intents/registry";
 import { useDemoScript } from "@/hooks/useDemoScript";
 import { askLaya, classify, useIntent } from "@/hooks/useIntent";
@@ -180,11 +180,20 @@ async function reingest(item: SavedItem, text: string, toObsidian: boolean) {
   return { card: registry[intent].label, summary, savedTo };
 }
 
+/** The page's top padding plus the gaps around the card (px). */
+const LIST_SPACING = 24 + 2 * 12;
+/**
+ * The least height at which the saved list is worth showing above a card: its tabs, a heading and a
+ * couple of rows. The Mac panel never has that much left, so it keeps one height while cards change.
+ */
+const LIST_MIN = 180;
+
 /** The input's place at the bottom. In the panel it rides the island's lower edge while that catches up with a taller card. */
-function Dock({ inPanel, children }: { inPanel: boolean; children: ReactNode }) {
+function Dock({ inPanel, children, ref }: { inPanel: boolean; children: ReactNode; ref: Ref<HTMLDivElement> }) {
   const lag = useIslandLag();
   return (
     <motion.div
+      ref={ref}
       style={{ backgroundImage: "linear-gradient(to top, var(--page) 60%, transparent)", y: lag }}
       className={cn("sticky bottom-0 z-20 order-last -mx-4 px-4 pt-3", inPanel ? "pb-6" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]")}
     >
@@ -199,6 +208,9 @@ export function Morph() {
   const reduce = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  // How tall the saved list may be above the current card.
+  const [listRoom, setListRoom] = useState(0);
 
   const [text, setText] = useState("");
   const [mem, setMem] = useState<DecideMemory>(initialMemory);
@@ -594,17 +606,30 @@ export function Morph() {
     clear: reset,
   });
 
-  // Keep the card in view above the input as it appears and grows.
+  // Keep the card in view above the input as it appears and grows, and give the saved list what's left.
   useEffect(() => {
     const card = cardRef.current;
     if (!intent || !card) return;
     // In the Mac panel the island scrolls, not the page.
     const scroller = card.closest(".island-scroll") ?? document.documentElement;
     const reveal = () => scroller.scrollTo({ top: scroller.scrollHeight });
-    reveal();
-    const grow = new ResizeObserver(reveal);
+    const fit = () => {
+      const height = parseFloat(getComputedStyle(scroller).getPropertyValue("--island-room")) || window.innerHeight;
+      const room = height - card.offsetHeight - (dockRef.current?.offsetHeight ?? 0) - LIST_SPACING;
+      // Too little for a couple of rows: step aside rather than show a sliver.
+      setListRoom(room < LIST_MIN ? 0 : room);
+    };
+    // Observing reports the first size too, before anything is painted.
+    const grow = new ResizeObserver(() => {
+      fit();
+      requestAnimationFrame(reveal);
+    });
     grow.observe(card);
-    return () => grow.disconnect();
+    window.addEventListener("resize", fit);
+    return () => {
+      grow.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, [intent, draftId]);
 
   // Focus the input on load, and whenever "/" is pressed elsewhere on the page.
@@ -639,7 +664,7 @@ export function Morph() {
       >
         <h1 className="sr-only">Morph</h1>
 
-        <Dock inPanel={inPanel}>
+        <Dock inPanel={inPanel} ref={dockRef}>
           <div className="bg-popover relative flex h-16 items-center rounded-full ps-6 pe-3 shadow-[var(--shadow-dock)]">
             <div className="relative min-w-0 flex-1">
               <input
@@ -728,7 +753,7 @@ export function Morph() {
           )}
         </AnimatePresence>
 
-        <RecentStack idle={idle} items={listed} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
+        <RecentStack room={intent ? listRoom : null} idle={idle} items={listed} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
 
         <AnimatePresence initial={false}>
           {!intent && (
