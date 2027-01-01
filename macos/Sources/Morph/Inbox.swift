@@ -20,6 +20,8 @@ final class Inbox {
     /// So the same text said twice ("coffee 5", twice a morning) is filed twice.
     /// shortcut: a text filed from the inbox whose direct send never arrived swallows one identical direct send within the window.
     private var recent: [String: (at: Date, reply: [String: Any], owed: Int)] = [:]
+    /// Inbox items already filed that couldn't be deleted yet, so they aren't filed again every round.
+    private var filed: Set<String> = []
     private static let window: TimeInterval = 30 * 60
 
     init(ingest: @escaping Ingest) {
@@ -74,14 +76,18 @@ final class Inbox {
                 let text = [reminder.title, reminder.notes].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
                 let key = Self.normalize(text)
                 do {
-                    if let seen = recent[key], seen.owed > 0 {
+                    if filed.contains(reminder.calendarItemIdentifier) {
+                        // Only the delete is left to do.
+                    } else if let seen = recent[key], seen.owed > 0 {
                         recent[key]?.owed -= 1
                     } else if !text.isEmpty {
                         let reply = try await ingest(text, reminder.creationDate)
                         recent[key] = (Date(), reply, (recent[key]?.owed ?? 0) - 1)
                         Self.log("filed \"\(text.prefix(60))\" from the inbox → \(reply["card"] ?? "?")")
                     }
+                    filed.insert(reminder.calendarItemIdentifier)
                     try store.remove(reminder, commit: true)
+                    filed.remove(reminder.calendarItemIdentifier)
                 } catch {
                     // Morph isn't ready (still starting, page reloading): leave it for next time.
                     Self.log("couldn't file \"\(text.prefix(60))\": \(error.localizedDescription)")

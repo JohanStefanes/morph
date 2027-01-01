@@ -9,17 +9,17 @@ import Foundation
 enum TaskSync {
     /// Saves the card's items; returns where they went, e.g. "TickTick (Inbox)".
     /// `list` is the TickTick list a card came from (a mirrored task), so it goes back there.
-    static func save(uid: String, kind: String, items: [[String: Any]], list: String? = nil) async throws -> String {
+    static func save(uid: String, kind: String, items: [[String: Any]], list: String? = nil, reopen: Bool = false) async throws -> String {
         var (toReminders, toTickTick) = targets
         if kind == "event" { (toReminders, toTickTick) = (false, TickTickSync.isConnected) }
         var places: [String] = []
         if toTickTick {
-            places.append(try await TickTickSync.save(uid: uid, kind: kind, items: items, list: list))
+            places.append(try await TickTickSync.save(uid: uid, kind: kind, items: items, list: list, reopen: reopen))
         } else {
             try await TickTickSync.remove(uid: uid)
         }
         if toReminders {
-            places.append(try await RemindersSync.save(uid: uid, kind: kind, items: items))
+            places.append(try await RemindersSync.save(uid: uid, kind: kind, items: items, reopen: reopen))
         } else {
             try RemindersSync.remove(uid: uid)
         }
@@ -33,8 +33,9 @@ enum TaskSync {
 
     /// Checks the card's tasks off wherever they are: Apple Reminders and/or TickTick.
     static func complete(uid: String) async throws {
-        try RemindersSync.complete(uid: uid)
+        // TickTick first: it's the one that can fail, and then nothing is checked off anywhere.
         if TickTickSync.isConnected { try await TickTickSync.complete(uid: uid) }
+        try RemindersSync.complete(uid: uid)
     }
 
     private static var targets: (reminders: Bool, tickTick: Bool) {
@@ -92,6 +93,8 @@ enum TickTickSync {
         let due: String?
         /// "done" once it's checked off in TickTick, "gone" if it was deleted there; nil while open.
         var state: String? = nil
+        /// The kind of card it was made for ("reminder", "checklist", "event"); nil for older entries.
+        var kind: String? = nil
     }
 
     /// items nil: remove the card's tasks.
@@ -99,6 +102,7 @@ enum TickTickSync {
         let kind: String
         let items: [Item]?
         var list: String? = nil
+        var reopen: Bool? = nil
     }
 
     /// One at a time. The sync reads what Morph remembers, waits on the network and writes it
@@ -115,7 +119,8 @@ enum TickTickSync {
         return try await task.value
     }
 
-    static func save(uid: String, kind: String, items: [[String: Any]], list: String? = nil) async throws -> String {
+    /// `reopen`: the card was checked off and has been rewritten, so its tasks are open again.
+    static func save(uid: String, kind: String, items: [[String: Any]], list: String? = nil, reopen: Bool = false) async throws -> String {
         guard isConnected else { throw notConnected }
         let items = items.compactMap { raw -> Item? in
             guard let title = raw["title"] as? String, !title.isEmpty else { return nil }
@@ -124,16 +129,17 @@ enum TickTickSync {
         return try await inTurn {
             do {
                 try await flush()
-                return try await apply(uid: uid, kind: kind, items: items, list: list)
+                return try await apply(uid: uid, kind: kind, items: items, list: list, reopen: reopen)
             } catch where isOffline(error) {
-                queue(uid, Pending(kind: kind, items: items, list: list))
+                queue(uid, Pending(kind: kind, items: items, list: list, reopen: reopen))
                 return "TickTick (sends when online)"
             }
         }
     }
 
     static func remove(uid: String) async throws {
-        guard isConnected else { return }
+        // Signed out: the card lives in Reminders now, so a change still waiting for TickTick is moot.
+        guard isConnected else { return pending[uid] = nil }
         try await inTurn {
             guard !stored(uid).isEmpty || pending[uid] != nil else { return }
             do {
@@ -170,7 +176,7 @@ enum TickTickSync {
 
     /// Makes the card's tasks match `items`; returns the list's name. New tasks go where the
     /// card's tasks already are (or `list`), otherwise to the list for this kind of card.
-    private static func apply(uid: String, kind: String, items: [Item], list: String? = nil) async throws -> String {
+    private static func apply(uid: String, kind: String, items: [Item], list: String? = nil, reopen: Bool = false) async throws -> String {
         var old = stored(uid)
         let (project, listName): (String?, String)
         if let existing = old.first?.projectId ?? list {
@@ -180,7 +186,7 @@ enum TickTickSync {
         }
         var kept: [Stored] = []
         // Remember what exists even if TickTick stops answering halfway, so a retry doesn't duplicate.
-        defer { remember(uid, kept + old) }
+        defer { remember(uid, (kept + old).map { var task = $0; task.kind = kind; return task }) }
         // A card with one task keeps it through a new title, so its notes and list in TickTick stay.
         let single = items.count == 1 && old.count == 1
         for item in items {
@@ -189,12 +195,12 @@ enum TickTickSync {
                 // Leaves `old` only once TickTick has it, so a failure halfway loses nothing.
                 let task = old[index]
                 let result: Stored
-                if task.title == item.title && task.due == due {
+                if task.title == item.title && task.due == due && !(reopen && task.state == "done") {
                     result = task
                 } else if task.state == "gone" {
                     // Deleted in TickTick: make it again rather than update nothing.
                     result = try await create(item, in: project)
-                } else if item.due != nil || task.due == nil, let updated = try await update(task, item) {
+                } else if item.due != nil || task.due == nil, let updated = try await update(task, item, reopen: reopen) {
                     result = updated
                 } else {
                     // Clearing a date, or the task was deleted in TickTick: start it over.
@@ -238,18 +244,22 @@ enum TickTickSync {
 
     /// Changes the title and date and keeps everything else (notes, subtasks, priority, done or
     /// not): TickTick's update takes the whole task, so it's read first. Nil if it's gone.
-    private static func update(_ task: Stored, _ item: Item) async throws -> Stored? {
+    private static func update(_ task: Stored, _ item: Item, reopen: Bool = false) async throws -> Stored? {
         do {
             var body = try await call("GET", "project/\(task.projectId)/task/\(task.id)") as? [String: Any] ?? [:]
-            body.merge(fields(item)) { $1 }
+            var dates = fields(item)
+            // Alerts set in TickTick stay, unless the card asks for its own (an event's 15 minutes).
+            if item.hasTime, item.alertMinutes == nil, let own = body["reminders"] as? [Any], !own.isEmpty { dates["reminders"] = own }
+            body.merge(dates) { $1 }
             body["id"] = task.id
             body["projectId"] = task.projectId
             body["title"] = item.title
+            if reopen { body["status"] = 0 }
             _ = try await call("POST", "task/\(task.id)", body)
         } catch is NotFound {
             return nil
         }
-        return Stored(id: task.id, projectId: task.projectId, title: item.title, due: signature(item), state: task.state)
+        return Stored(id: task.id, projectId: task.projectId, title: item.title, due: signature(item), state: reopen ? nil : task.state)
     }
 
     private static func delete(_ task: Stored) async throws {
@@ -360,8 +370,20 @@ enum TickTickSync {
                 for (i, task) in tasks.enumerated() {
                     owned.insert(task.id)
                     if let now = open[task.id] {
+                        // A reminder typed in Morph and then given a new date or title in TickTick
+                        // is TickTick's from here on, like a task that came from there.
+                        if !imported.contains(uid), tasks.count == 1, task.kind == "reminder", let fresh = stored(from: now),
+                           fresh.title != task.title || !sameMoment(fresh.due, task.due) {
+                            imported.insert(uid)
+                        }
                         // Changed in TickTick: remember it as it is now, so Morph doesn't undo it.
-                        all[uid]?[i] = imported.contains(uid) ? stored(from: now) ?? task : task
+                        if imported.contains(uid) {
+                            all[uid]?[i] = stored(from: now) ?? task
+                        } else if let moved = now["projectId"] as? String, moved != task.projectId {
+                            // Moved to another list there: follow it, or the next edit would miss it and make a second task.
+                            all[uid]?[i] = Stored(id: task.id, projectId: moved, title: task.title, due: task.due, kind: task.kind)
+                        }
+                        all[uid]?[i].kind = task.kind
                         all[uid]?[i].state = nil
                     } else if !fetched.contains(task.projectId) {
                         continue
@@ -440,6 +462,15 @@ enum TickTickSync {
         return Stored(id: id, projectId: projectId, title: title, due: signature(item))
     }
 
+    /// Whether two due signatures mean the same: the same minute with a time, the same day without.
+    /// (TickTick may hand an all-day date back at another hour than it was sent.)
+    private static func sameMoment(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return a == b }
+        let (x, y) = (a.split(separator: "|"), b.split(separator: "|"))
+        guard x.count == 2, y.count == 2, x[1] == y[1], let p = parseTickTickDate(String(x[0])), let q = parseTickTickDate(String(y[0])) else { return a == b }
+        return x[1] == "true" ? abs(p.timeIntervalSince(q)) < 60 : Calendar.current.isDate(p, inSameDayAs: q)
+    }
+
     private static func dueDate(of task: [String: Any]) -> Date? {
         parseTickTickDate(task["dueDate"]) ?? parseTickTickDate(task["startDate"])
     }
@@ -476,14 +507,18 @@ enum TickTickSync {
         for (uid, change) in pending {
             do {
                 if let items = change.items {
-                    _ = try await apply(uid: uid, kind: change.kind, items: items, list: change.list)
+                    _ = try await apply(uid: uid, kind: change.kind, items: items, list: change.list, reopen: change.reopen ?? false)
                 } else {
                     try await deleteAll(uid)
                 }
-            } catch where isOffline(error) {
+            } catch where isOffline(error) || !isConnected {
+                // Signed out counts as unreachable: the change waits until TickTick is connected again.
                 throw error
             } catch {
                 NSLog("Morph: TickTick dropped a waiting change: \(error.localizedDescription)")
+                // Morph believes this card is in TickTick; say that it isn't.
+                let what = change.items?.first?.title ?? "A deleted card"
+                Notifier.post(title: "TickTick didn't take a change", body: "\(what): \(error.localizedDescription)")
                 pending[uid] = nil
             }
         }

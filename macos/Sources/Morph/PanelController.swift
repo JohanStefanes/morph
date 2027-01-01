@@ -362,7 +362,8 @@ final class PanelController: NSObject, NSWindowDelegate, WKNavigationDelegate, W
                     uid: body["uid"] as? String ?? "",
                     kind: body["kind"] as? String ?? "reminder",
                     items: body["items"] as? [[String: Any]] ?? [],
-                    list: body["list"] as? String
+                    list: body["list"] as? String,
+                    reopen: body["reopen"] as? Bool == true
                 )
                 return (["list": list], nil)
             case "completeTasks":

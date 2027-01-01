@@ -13,7 +13,8 @@ enum RemindersSync {
 
     /// Makes the reminders for `uid` match `items` ([{title, due?, hasTime}]); returns the list's name.
     /// Items keep their reminder (and whether it's checked off) as long as the title stays the same.
-    static func save(uid: String, kind: String, items: [[String: Any]]) async throws -> String {
+    /// `reopen`: the card was checked off and has been rewritten, so its reminders are open again.
+    static func save(uid: String, kind: String, items: [[String: Any]], reopen: Bool = false) async throws -> String {
         try await requestAccess()
         let list = try targetList(kind)
         var old = existing(uid)
@@ -29,6 +30,7 @@ enum RemindersSync {
                 reminder.calendar = list
             }
             setDue(reminder, date(item["due"]), hasTime: item["hasTime"] as? Bool ?? false)
+            if reopen { reminder.isCompleted = false }
             try store.save(reminder, commit: false)
             saved.append(reminder)
         }
