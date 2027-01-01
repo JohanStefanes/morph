@@ -42,14 +42,14 @@ export async function removeFromCalendar(uid: string): Promise<void> {
 export const uidFor = (item: SavedItem) => `${item.id}@morph`;
 
 /**
- * Keeps a saved event's calendar entry in step: an event you added ("Add to Outlook") is updated,
- * or added again after an undo; one you never added stays out. An item that stopped being a dated
- * event leaves the calendar.
+ * Keeps a saved card's calendar entry in step: one you added ("Add to Outlook") is updated,
+ * or added again after an undo; one you never added stays out. A card that no longer has a date
+ * leaves the calendar.
  */
 export async function syncItemToCalendar(item: SavedItem): Promise<string | null> {
   if (!hasNativeCalendar()) return null;
-  const event =
-    item.intent === "event" ? calendarEventFor(item.intent, parseFor(item.intent, item.text, { ref: refOf(item) }), uidFor(item)) : null;
+  // Every card with "Add to Outlook": events, and reminders, trips, countdowns and habits too.
+  const event = calendarEventFor(item.intent, parseFor(item.intent, item.text, { ref: refOf(item) }), uidFor(item));
   if (!event) {
     await removeFromCalendar(uidFor(item));
     return null;
@@ -90,8 +90,11 @@ export function remindersFor(item: SavedItem): { kind: "reminder" | "checklist" 
   return null;
 }
 
-/** Saved reminders and checklists go to TickTick or Reminders; an item that stopped being one leaves it. */
-export async function syncItemToReminders(item: SavedItem): Promise<string | null> {
+/**
+ * Saved reminders and checklists go to TickTick or Reminders; an item that stopped being one leaves it.
+ * `reopen`: the card was checked off and has been rewritten, so its tasks are open again.
+ */
+export async function syncItemToReminders(item: SavedItem, reopen = false): Promise<string | null> {
   const b = bridge();
   if (!b) return null;
   const reminders = remindersFor(item);
@@ -99,7 +102,7 @@ export async function syncItemToReminders(item: SavedItem): Promise<string | nul
     await b.postMessage({ action: "removeReminders", uid: uidFor(item) });
     return null;
   }
-  const reply = (await b.postMessage({ action: "saveReminders", uid: uidFor(item), ...reminders, list: item.tickTick?.projectId })) as {
+  const reply = (await b.postMessage({ action: "saveReminders", uid: uidFor(item), ...reminders, list: item.tickTick?.projectId, reopen })) as {
     list: string;
   };
   return reply.list;

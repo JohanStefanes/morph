@@ -40,6 +40,10 @@ const COLOR_REFERENCE = new RegExp(REFERENCE_RE.source, "i");
 
 const ZONE_WORD = new RegExp(`\\b(${Object.keys(ZONES).sort((a, b) => b.length - a.length).join("|")})\\b`, "g");
 /** "14.30" as the Swiss write a time: an hour, a dot, two minute digits, and no third part (that's a date). */
+/** Things with a price rather than a time, for "coffee 5". */
+const BUYABLE =
+  /(?<![\p{L}])(coffee|lunch|dinner|breakfast|brunch|pizza|burger|kebab|sandwich|snack|beer|wine|drinks|food|groceries|taxi|uber|cab|fuel|petrol|parking|tickets?|movie|rent|gym|medicine|pharmacy|haircut|gift|shoes|shirt|clothes|kaffee|kafi|bier|wein|essen|zmittag|znacht|zmorge|frühstück|mittagessen|abendessen|benzin|parkhaus|billett|miete|kino|coiffeur|geschenk|schuhe|kleider|lebensmittel|restaurant)(?![\p{L}])/u;
+
 export const DOTTED_CLOCK = /(?<![\d.])(?:[01]?\d|2[0-3])\.[0-5]\d(?![\d.])/;
 const CLOCK = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(noon|midnight)\b/;
 
@@ -177,6 +181,8 @@ function intentScores(raw: string): Scores {
   if (dottedClock) add("event", 2.5);
   else if (has(/\d+[.,]\d{2}(?![\d.])/, t) && words.length <= 3 && !has(/[+\-*/x×÷^%:]/, t) && !has(DOTTED_DATE, t)) add("expense", 4);
   if (has(DE.merchant, t) && num) add("expense", 3);
+  // "coffee 5", "taxi 30": something you buy and a bare number is its price. A time says so: "coffee at 5", "lunch 12:30".
+  if (/^\p{L}[\p{L}' -]*\s\d+$/u.test(t) && words.length <= 3 && has(BUYABLE, t) && !/\s(at|by|around|um|ab|gegen)\s\d+$/.test(t)) add("expense", 4);
 
   const listSeps = (t.match(/,|\band\b|&|\n/g) ?? []).length + (t.match(W("und")) ? 1 : 0);
   if (listSeps >= 2) add("todo", 4);

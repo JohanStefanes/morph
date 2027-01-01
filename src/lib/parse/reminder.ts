@@ -7,6 +7,8 @@ export function parseReminder(text: string, ref?: Date): ReminderData {
   rest = rest.replace(/\s(?:please\s+)?(?:remind me(?:\s+to)?|reminder:?|don'?t forget(?:\s+to)?|remember to)\s/i, " ");
   rest = rest.replace(/\s(?:bitte\s+)?(?:erinnere?\s+mich(?:\s+daran)?(?:\s+an)?|nicht vergessen:?|vergiss nicht(?:\s+zu)?|denk (?:daran|dran)(?:\s+zu)?|erinnerung:?)(?=\s)/iu, " ");
   rest = rest.replace(/\s(?:urgent(?:ly)?|asap|important|dringend|wichtig|sofort|!+)(?=\s|$)/giu, " ");
+  // Two spaces in a row (where "erinnere mich" was) make the date reader miss "morgen".
+  rest = rest.replace(/\s+/g, " ");
   const date = findDate(rest, ref);
   if (date) rest = removeRange(rest, date.index, date.text.length);
   // "erinnere mich morgen an den Müll": with the date gone, the verb's "an" is left in front.
