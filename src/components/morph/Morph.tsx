@@ -755,7 +755,8 @@ export function Morph() {
 
         <RecentStack room={intent ? listRoom : null} idle={idle} items={listed} flyingId={flyingId} onOpen={reopen} onDelete={remove} />
 
-        <AnimatePresence initial={false}>
+        {/* Popped out as it fades: still taking up room, it would push the first card's island too tall. */}
+        <AnimatePresence initial={false} mode="popLayout">
           {!intent && (
             <motion.div
               key="orb"

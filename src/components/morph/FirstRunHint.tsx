@@ -11,7 +11,7 @@ const TRY = ["what time is it in tokyo", "split 184 between 4", "a warm sunset o
 export function FirstRunHint({ show, onTry }: { show: boolean; onTry: (example: string) => void }) {
   const reduce = useReducedMotion();
   return (
-    <AnimatePresence initial={false}>
+    <AnimatePresence initial={false} mode="popLayout">
       {show && (
         <motion.div
           key="hint"
