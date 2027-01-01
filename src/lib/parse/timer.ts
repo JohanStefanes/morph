@@ -29,7 +29,8 @@ export function parseTimer(text: string): TimerData {
   }
 
   const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s|stunden?|std|minuten?|sekunden?|sek)\b/g;
-  rest = rest.replace(re, (_, n: string, u: string) => {
+  // "in 2 hours take the pizza out": the "in" goes with the duration.
+  rest = rest.replace(/(?<![\p{L}])in(?=\s+\d)/gu, " ").replace(re, (_, n: string, u: string) => {
     seconds += Number(n) * unitSeconds(u);
     found = true;
     return " ";

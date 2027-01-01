@@ -106,7 +106,8 @@ export const savedItems = {
       try {
         localStorage.setItem(KEY, JSON.stringify(items));
       } catch {
-        // Storage full or blocked: keep the in-memory list for this session.
+        // Storage full or blocked: keep the in-memory list for this session, and say so once.
+        void import("@/lib/notify").then(({ notify }) => notify("This browser's storage is full or blocked. Export your cards to keep them.", { lead: "Not saved", id: "storage-full" }));
       }
     }
     listeners.forEach((l) => l());

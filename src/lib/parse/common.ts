@@ -124,11 +124,27 @@ function findDotted(text: string, ref: Date): DateHit | null {
 }
 
 /** English and German: the match that starts first wins, the longer one on a tie. */
+/** "morgen früh um 9": chrono stops at "früh", losing the time and leaving the word in the title. */
+const EARLY = /(?<=\p{L})\s+früh(?![\p{L}])/iu;
+
 export function findDate(text: string, ref: Date = new Date()): DateHit | null {
-  const parsed: DateHit[] = [chrono.parse(text, ref, { forwardDate: true })[0], chrono.de.parse(text, ref, { forwardDate: true })[0]]
+  const early = EARLY.exec(text);
+  if (early) {
+    const cut = early[0].length;
+    const hit = findDate(text.slice(0, early.index) + text.slice(early.index + cut), ref);
+    if (!hit) return null;
+    if (hit.index > early.index) return { ...hit, index: hit.index + cut };
+    if (hit.index + hit.text.length < early.index) return hit;
+    // The date runs into "früh": it belongs to it, and without a clock time means 08:00.
+    const start = hit.hasTime ? hit.start : new Date(hit.start.getFullYear(), hit.start.getMonth(), hit.start.getDate(), 8);
+    return { ...hit, start, hasTime: true, text: text.slice(hit.index, hit.index + hit.text.length + cut) };
+  }
+  // chrono is happy to read a bare number as a date, or the "Fr" of "Frühstück" as Friday: require
+  // something date-like that isn't part of a longer word.
+  const real = (r: chrono.ParsedResult) =>
+    !/^\d+$/.test(r.text.trim()) && !/\p{L}/u.test(text[r.index - 1] ?? "") && !/\p{L}/u.test(text[r.index + r.text.length] ?? "");
+  const parsed: DateHit[] = [chrono.parse(text, ref, { forwardDate: true }).find(real), chrono.de.parse(text, ref, { forwardDate: true }).find(real)]
     .filter((r) => r !== undefined)
-    // chrono is happy to read a bare number as a date; require something date-like.
-    .filter((r) => !/^\d+$/.test(r.text.trim()))
     .map((r) => ({
       start: r.start.date(),
       end: r.end ? r.end.date() : null,

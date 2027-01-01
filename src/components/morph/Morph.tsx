@@ -92,7 +92,7 @@ function derive<K extends CardIntent>(intent: K, text: string, signals: GatedSig
  * Mac app TickTick or Reminders (reminders and checklists, on to the iPhone). Events go to the
  * calendar (Outlook) only with "Add to Outlook"; after that, saving an edit updates them. Resolves to where it went, e.g. ["Calendar (Outlook)"].
  */
-async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]> {
+async function sendOut(saved: SavedItem, toObsidian: boolean, reopen = false): Promise<string[]> {
   const obsidian =
     toObsidian && !saved.obsidianAt
       ? sendToObsidian(saved, registry[saved.intent].label).then(
@@ -111,7 +111,7 @@ async function sendOut(saved: SavedItem, toObsidian: boolean): Promise<string[]>
     },
     (e: Error) => void notify(e.message, { lead: "Calendar" }),
   );
-  const reminders = syncItemToReminders(saved).then(
+  const reminders = syncItemToReminders(saved, reopen).then(
     (list) => {
       if (!list) return null;
       notify(list, { lead: "Added to" });
@@ -174,9 +174,12 @@ async function reingest(item: SavedItem, text: string, toObsidian: boolean) {
     firedAt: null,
     category: intent === "expense" ? (gated.expenseCategory ?? item.category ?? "other") : null,
     tickTick: null,
+    // New text is a new task: a card that was checked off is open again.
+    doneAt: null,
+    doneItems: null,
   };
   savedItems.update((list) => list.map((x) => (x.id === item.id ? saved : x)));
-  const savedTo = await sendOut(saved, toObsidian && !item.obsidianAt);
+  const savedTo = await sendOut(saved, toObsidian && !item.obsidianAt, Boolean(item.doneAt));
   return { card: registry[intent].label, summary, savedTo };
 }
 
@@ -267,6 +270,8 @@ export function Morph() {
   const editingRef = useRef<number | null>(null);
   /** Cards deleted moments ago, whose tasks outside Morph go once Undo has had its chance. */
   const pendingDeletes = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  /** Cards whose tasks outside Morph are being deleted right now. */
+  const leaving = useRef(new Set<number>());
   useEffect(() => {
     editingRef.current = editingId;
   }, [editingId]);
@@ -279,7 +284,8 @@ export function Morph() {
     w.morphTasksDone = (done) => savedItems.update((items) => applyTasksDone(items, done));
     w.morphTickTickMirror = (mirror) => {
       // A card just deleted here is still in TickTick for a few seconds: don't bring it back.
-      const tasks = mirror.tasks.filter((t) => !pendingDeletes.current.has(Number(t.uid.replace(/@morph$/, ""))));
+      const deleted = (id: number) => pendingDeletes.current.has(id) || leaving.current.has(id);
+      const tasks = mirror.tasks.filter((t) => !deleted(Number(t.uid.replace(/@morph$/, ""))));
       savedItems.update((items) => applyTickTickMirror(items, { ...mirror, tasks }, Date.now(), editingRef.current));
     };
     return () => {
@@ -376,7 +382,9 @@ export function Morph() {
     // Text no card fits is still worth keeping: a note, like the iPhone Shortcut files it.
     const target: CardIntent = ui.kind === "committed" || ui.kind === "ghost" ? ui.intent : ui.kind === "choose" ? ui.options[chip] : "note";
     const now = Date.now();
+    // The card being edited; gone if it was deleted meanwhile (by Claude, say), and then this is a new card.
     const prev = editingId === null ? undefined : savedItems.getSnapshot().find((x) => x.id === editingId);
+    const id = prev ? prev.id : editingId === null ? draftId : newId();
     // An edit is read from today; saving a card unchanged keeps the day it was written for.
     const rewritten = !prev || prev.text !== text;
     const ref = rewritten ? new Date(now) : refOf(prev);
@@ -387,23 +395,28 @@ export function Morph() {
       firedAt: null,
       category: target === "expense" ? (pickedCategory ?? gated.expenseCategory ?? "other") : null,
     };
-    if (extras.dueAt && !flags.demo) void ensurePermission();
+    // Opened and closed without a change: nothing to save or send anywhere again.
+    const untouched = prev && !rewritten && prev.intent === target && (target !== "expense" || extras.category === (prev.category ?? "other"));
+    if (extras.dueAt && !flags.demo && !untouched) void ensurePermission();
     let saved: SavedItem;
-    if (editingId !== null) {
+    if (untouched) {
+      saved = prev;
+    } else if (prev) {
       // Save edits in place, keeping the item's position in the list.
       // An edited TickTick task is read from its text again; TickTick hands back the result.
-      saved = { ...(prev ?? { id: editingId, createdAt: now }), intent: target, summary, text, ...extras, tickTick: null };
-      if (rewritten) saved.textAt = now;
-      savedItems.update((list) => list.map((x) => (x.id === editingId ? saved : x)));
+      saved = { ...prev, intent: target, summary, text, ...extras, tickTick: null };
+      // New text is a new task: a card that was checked off is open again.
+      if (rewritten) Object.assign(saved, { textAt: now, doneAt: null, doneItems: null });
+      savedItems.update((list) => list.map((x) => (x.id === id ? saved : x)));
       setAnnouncement(`Updated ${registry[target].label.toLowerCase()}: ${summary}`);
     } else {
-      saved = { id: draftId, intent: target, summary, text, createdAt: now, ...extras };
+      saved = { id, intent: target, summary, text, createdAt: now, ...extras };
       savedItems.update((list) => (flags.demo ? [saved, ...list].slice(0, 9) : [saved, ...list])); // demo list is in-memory
       setAnnouncement(`Added ${registry[target].label.toLowerCase()}: ${summary}`);
     }
     // Saved before Laya named the category: file it now, fill the category in when the answer comes.
     let category = Promise.resolve(saved.category);
-    if (target === "expense" && !pickedCategory && answeredText !== text) {
+    if (!untouched && target === "expense" && !pickedCategory && answeredText !== text) {
       const { id } = saved;
       category = askLaya(text, "expense").then((r) => {
         const c = gateSignals(neutralGated, r, ["expenseCategory"]).expenseCategory ?? "other";
@@ -411,8 +424,8 @@ export function Morph() {
         return c;
       });
     }
-    if (!flags.demo) void category.then((c) => sendOut({ ...saved, category: c }, toObsidian));
-    setFlyingId(editingId ?? draftId);
+    if (!flags.demo && !untouched) void category.then((c) => sendOut({ ...saved, category: c }, toObsidian, Boolean(rewritten && prev?.doneAt)));
+    setFlyingId(id);
     // Saving with the button (or a card control) keeps you in flow: focus returns to the input.
     requestAnimationFrame(() => inputRef.current?.focus());
     setEditingId(null);
@@ -453,7 +466,10 @@ export function Morph() {
         setTimeout(() => {
           pendingDeletes.current.delete(item.id);
           removeItemFromCalendar(item).catch(() => {});
-          removeItemFromReminders(item).catch(() => {});
+          // Until TickTick has let go, a sync in flight would bring the card back for good.
+          leaving.current.add(item.id);
+          const forget = () => void leaving.current.delete(item.id);
+          removeItemFromReminders(item).then(forget, forget);
         }, 8000),
       );
     }

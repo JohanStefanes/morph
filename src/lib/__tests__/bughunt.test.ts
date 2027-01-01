@@ -57,3 +57,25 @@ describe("reading", () => {
     expect(parseFor("reminder", "erinnere mich an den zahnarzt morgen").task).toBe("Zahnarzt");
   });
 });
+
+describe("second bug hunt", () => {
+  const monday7 = new Date("2027-01-04T07:00:00");
+  test('"Erinnere mich morgen um 15 Uhr" is tomorrow, also while 15:00 is still ahead today', () => {
+    const d = parseFor("reminder", "Erinnere mich morgen um 15 Uhr an die Bank", { ref: monday7 });
+    expect(d.when?.getDate()).toBe(5);
+    expect(d.when?.getHours()).toBe(15);
+    expect(d.task).toBe("Bank");
+  });
+  test('"morgen früh um 9" keeps its time and leaves no "früh" in the title', () => {
+    const d = parseFor("reminder", "erinnere mich morgen früh um 9 an die bank", { ref: monday7 });
+    expect([d.when?.getDate(), d.when?.getHours(), d.task]).toEqual([5, 9, "Bank"]);
+  });
+  test('the "Fr" of "Frühstück" is not Friday', () => {
+    const e = parseFor("event", "frühstück morgen um 9", { ref: monday7 });
+    expect([e.title, e.date?.getDate(), e.date?.getHours()]).toEqual(["Frühstück", 5, 9]);
+  });
+  test("something you buy and a bare number is an expense; a time is not", () => {
+    for (const t of ["coffee 5", "pizza 24", "taxi 30", "kaffee 5"]) expect(mockClassify(t).intent.value).toBe("expense");
+    for (const t of ["coffee at 5", "coffee 5pm", "lunch 12:30", "meeting 10"]) expect(mockClassify(t).intent.value).toBe("event");
+  });
+});
